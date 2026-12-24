@@ -5,10 +5,20 @@ Unicode True
 !include "FileFunc.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.3.1"
+  !define APP_VERSION "0.3.7"
 !endif
 !ifndef OUT_FILE
   !define OUT_FILE "..\target\release\RustyRAR-v${APP_VERSION}-windows-x64-setup.exe"
+!endif
+
+; GNU-toolchain builds can import libwinpthread-1.dll, which Windows does not ship.
+; MSVC builds link WebView2LoaderStatic.lib statically and require no extra runtime DLLs.
+!ifndef WINPTHREAD_DLL
+  !define WINPTHREAD_DLL "..\target\release\libwinpthread-1.dll"
+!endif
+!system 'findstr /M /L /C:"libwinpthread-1.dll" "..\target\release\rustyrar-desktop.exe" "..\target\release\rustyrar.exe"' WINPTHREAD_CHECK
+!if ${WINPTHREAD_CHECK} == 0
+  !define BUNDLE_WINPTHREAD
 !endif
 
 !define APP_NAME "RustyRAR"
@@ -50,6 +60,15 @@ Section "!${APP_NAME} (Core Application)" SecCore
   SetOutPath "$INSTDIR"
   File "..\target\release\rustyrar-desktop.exe"
   File "..\target\release\rustyrar.exe"
+  !ifdef BUNDLE_WINPTHREAD
+    File "/oname=libwinpthread-1.dll" "${WINPTHREAD_DLL}"
+  !endif
+  !ifdef WEBVIEW2_DIR
+    ; Optional bundled Fixed Version WebView2 Runtime for 100% offline machines
+    SetOutPath "$INSTDIR\webview2"
+    File /r "${WEBVIEW2_DIR}\*.*"
+    SetOutPath "$INSTDIR"
+  !endif
   File "..\README.md"
 
   SetOutPath "$INSTDIR\scripts"
@@ -81,14 +100,6 @@ Section "!${APP_NAME} (Core Application)" SecCore
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD HKCU "${UNINSTALL_REG}" "EstimatedSize" "$0"
-
-  ; Ensure WebView2 Runtime binaries exist on target user PCs
-  IfFileExists "$LOCALAPPDATA\Programs\rustyrar-webview2\msedgewebview2.exe" wv2_ok
-  IfFileExists "$PROGRAMFILES32\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" wv2_ok
-  IfFileExists "$LOCALAPPDATA\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" wv2_ok
-  DetailPrint "Installing Microsoft Edge WebView2 Runtime..."
-  nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri ''https://go.microsoft.com/fwlink/p/?LinkId=2124703'' -OutFile ''$TEMP\MicrosoftEdgeWebView2Setup.exe'' -UseBasicParsing; Start-Process -FilePath ''$TEMP\MicrosoftEdgeWebView2Setup.exe'' -ArgumentList ''/silent'',''/install'' -Wait; Remove-Item ''$TEMP\MicrosoftEdgeWebView2Setup.exe'' -Force -ErrorAction SilentlyContinue"'
-  wv2_ok:
 SectionEnd
 
 Section "Desktop Shortcut" SecDesktop
@@ -101,7 +112,7 @@ SectionEnd
 
 LangString DESC_SecCore ${LANG_ENGLISH} "Installs RustyRAR Desktop and CLI to your user Programs folder and adds RustyRAR to the Start Menu."
 LangString DESC_SecDesktop ${LANG_ENGLISH} "Creates a Desktop shortcut for quick access."
-LangString DESC_SecContext ${LANG_ENGLISH} "Adds 'Compress with RustyRAR', 'Extract Here', and 'Extract to Folder' to Windows Explorer right-click menus."
+LangString DESC_SecContext ${LANG_ENGLISH} "Adds a 'RustyRAR' submenu to Windows Explorer right-click menus."
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} $(DESC_SecCore)
@@ -120,8 +131,10 @@ Section "Uninstall"
 
   Delete "$INSTDIR\rustyrar-desktop.exe"
   Delete "$INSTDIR\rustyrar.exe"
+  Delete "$INSTDIR\libwinpthread-1.dll"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\Uninstall.exe"
+  RMDir /r "$INSTDIR\webview2"
   Delete "$INSTDIR\scripts\install-context-menu.ps1"
   Delete "$INSTDIR\scripts\uninstall-context-menu.ps1"
   RMDir "$INSTDIR\scripts"

@@ -1,12 +1,5 @@
 use serde::Serialize;
 use std::path::PathBuf;
-use std::process::Command;
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const REPO_API_LATEST: &str = "https://api.github.com/repos/Sujalx77/Rustyrar/releases/latest";
 const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/Sujalx77/Rustyrar/";
@@ -45,27 +38,283 @@ fn is_newer(latest: &str, current: &str) -> bool {
     }
 }
 
+fn parse_https_url(url: &str) -> Result<(String, u16, String), String> {
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or_else(|| "only HTTPS URLs are supported".to_owned())?;
+    let (authority, path) = match rest.find('/') {
+        Some(idx) => (&rest[..idx], &rest[idx..]),
+        None => (rest, "/"),
+    };
+    if authority.is_empty() {
+        return Err("missing host in URL".to_owned());
+    }
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((h, p)) => {
+            let parsed = p
+                .parse::<u16>()
+                .map_err(|_| "invalid port in URL".to_owned())?;
+            (h.to_owned(), parsed)
+        }
+        None => (authority.to_owned(), 443),
+    };
+    Ok((host, port, path.to_owned()))
+}
+
 #[cfg(windows)]
-pub fn check_for_update() -> Result<UpdateInfo, String> {
-    let ps_script = format!(
-        "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); \
-         $ProgressPreference='SilentlyContinue'; \
-         $r=Invoke-WebRequest -Uri '{REPO_API_LATEST}' -Headers @{{'User-Agent'='RustyRAR';'Accept'='application/vnd.github+json'}} -UseBasicParsing -TimeoutSec 12; \
-         [Console]::Out.Write($r.Content)"
-    );
+mod winhttp {
+    use std::ffi::{OsStr, c_void};
+    use std::io::Write;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
 
-    let out = Command::new("powershell.exe")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("failed to launch update check: {e}"))?;
+    type HInternet = *mut c_void;
+    type Bool = i32;
 
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("update check failed: {}", stderr.trim()));
+    const WINHTTP_ACCESS_TYPE_DEFAULT_PROXY: u32 = 0;
+    const WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY: u32 = 4;
+    const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
+    const WINHTTP_QUERY_STATUS_CODE: u32 = 19;
+    const WINHTTP_QUERY_FLAG_NUMBER: u32 = 0x2000_0000;
+    const WINHTTP_ADDREQ_FLAG_ADD: u32 = 0x2000_0000;
+
+    #[link(name = "winhttp")]
+    unsafe extern "system" {
+        fn WinHttpOpen(
+            psz_agent_w: *const u16,
+            dw_access_type: u32,
+            psz_proxy_w: *const u16,
+            psz_proxy_bypass_w: *const u16,
+            dw_flags: u32,
+        ) -> HInternet;
+        fn WinHttpSetTimeouts(
+            h_internet: HInternet,
+            n_resolve_timeout: i32,
+            n_connect_timeout: i32,
+            n_send_timeout: i32,
+            n_receive_timeout: i32,
+        ) -> Bool;
+        fn WinHttpConnect(
+            h_session: HInternet,
+            pswz_server_name: *const u16,
+            n_server_port: u16,
+            dw_reserved: u32,
+        ) -> HInternet;
+        fn WinHttpOpenRequest(
+            h_connect: HInternet,
+            pwsz_verb: *const u16,
+            pwsz_object_name: *const u16,
+            pwsz_version: *const u16,
+            pwsz_referrer: *const u16,
+            ppwsz_accept_types: *const *const u16,
+            dw_flags: u32,
+        ) -> HInternet;
+        fn WinHttpAddRequestHeaders(
+            h_request: HInternet,
+            lpsz_headers: *const u16,
+            dw_headers_length: u32,
+            dw_modifiers: u32,
+        ) -> Bool;
+        fn WinHttpSendRequest(
+            h_request: HInternet,
+            lpsz_headers: *const u16,
+            dw_headers_length: u32,
+            lp_optional: *mut c_void,
+            dw_optional_length: u32,
+            dw_total_length: u32,
+            dw_context: usize,
+        ) -> Bool;
+        fn WinHttpReceiveResponse(h_request: HInternet, lp_reserved: *mut c_void) -> Bool;
+        fn WinHttpQueryHeaders(
+            h_request: HInternet,
+            dw_info_level: u32,
+            pwsz_name: *const u16,
+            lp_buffer: *mut c_void,
+            lpdw_buffer_length: *mut u32,
+            lpdw_index: *mut u32,
+        ) -> Bool;
+        fn WinHttpReadData(
+            h_request: HInternet,
+            lp_buffer: *mut c_void,
+            dw_number_of_bytes_to_read: u32,
+            lpdw_number_of_bytes_read: *mut u32,
+        ) -> Bool;
+        fn WinHttpCloseHandle(h_internet: HInternet) -> Bool;
     }
 
-    let raw = String::from_utf8_lossy(&out.stdout);
+    struct HandleGuard(HInternet);
+    impl Drop for HandleGuard {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe {
+                    let _ = WinHttpCloseHandle(self.0);
+                }
+            }
+        }
+    }
+
+    fn to_wide(s: &str) -> Vec<u16> {
+        OsStr::new(s).encode_wide().chain(Some(0)).collect()
+    }
+
+    /// Perform an HTTPS GET request natively via Windows WinHTTP (no PowerShell, no console).
+    pub fn https_get_to_writer<W: Write>(
+        url: &str,
+        extra_headers: Option<&str>,
+        receive_timeout_ms: i32,
+        max_bytes: usize,
+        writer: &mut W,
+    ) -> Result<(), String> {
+        let (host, port, path) = super::parse_https_url(url)?;
+        let agent_w = to_wide("RustyRAR/0.3.7");
+        let host_w = to_wide(&host);
+        let verb_w = to_wide("GET");
+        let path_w = to_wide(&path);
+
+        let session_raw = unsafe {
+            let h = WinHttpOpen(
+                agent_w.as_ptr(),
+                WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                ptr::null(),
+                ptr::null(),
+                0,
+            );
+            if h.is_null() {
+                WinHttpOpen(
+                    agent_w.as_ptr(),
+                    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                    ptr::null(),
+                    ptr::null(),
+                    0,
+                )
+            } else {
+                h
+            }
+        };
+        if session_raw.is_null() {
+            return Err("WinHTTP session initialization failed".to_owned());
+        }
+        let session = HandleGuard(session_raw);
+
+        unsafe {
+            let _ = WinHttpSetTimeouts(session.0, 10_000, 12_000, 15_000, receive_timeout_ms);
+        }
+
+        let connect_raw = unsafe { WinHttpConnect(session.0, host_w.as_ptr(), port, 0) };
+        if connect_raw.is_null() {
+            return Err(format!("failed to connect to {host}:{port}"));
+        }
+        let connect = HandleGuard(connect_raw);
+
+        let request_raw = unsafe {
+            WinHttpOpenRequest(
+                connect.0,
+                verb_w.as_ptr(),
+                path_w.as_ptr(),
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                WINHTTP_FLAG_SECURE,
+            )
+        };
+        if request_raw.is_null() {
+            return Err("failed to open HTTPS request".to_owned());
+        }
+        let request = HandleGuard(request_raw);
+
+        if let Some(hdrs) = extra_headers {
+            let hdrs_w = to_wide(hdrs);
+            let _ = unsafe {
+                WinHttpAddRequestHeaders(
+                    request.0,
+                    hdrs_w.as_ptr(),
+                    u32::MAX,
+                    WINHTTP_ADDREQ_FLAG_ADD,
+                )
+            };
+        }
+
+        let sent = unsafe {
+            WinHttpSendRequest(
+                request.0,
+                ptr::null(),
+                0,
+                ptr::null_mut(),
+                0,
+                0,
+                0,
+            )
+        };
+        if sent == 0 {
+            return Err("network request failed (check internet connection)".to_owned());
+        }
+
+        let received = unsafe { WinHttpReceiveResponse(request.0, ptr::null_mut()) };
+        if received == 0 {
+            return Err("no HTTP response received from server".to_owned());
+        }
+
+        let mut status_code: u32 = 0;
+        let mut status_len = std::mem::size_of::<u32>() as u32;
+        let queried = unsafe {
+            WinHttpQueryHeaders(
+                request.0,
+                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                ptr::null(),
+                (&mut status_code as *mut u32).cast(),
+                &mut status_len,
+                ptr::null_mut(),
+            )
+        };
+        if queried == 0 || !(200..=299).contains(&status_code) {
+            return Err(format!("server returned HTTP status {status_code}"));
+        }
+
+        let mut buf = vec![0u8; 64 * 1024];
+        let mut total_written = 0usize;
+        loop {
+            let mut read_len: u32 = 0;
+            let ok = unsafe {
+                WinHttpReadData(
+                    request.0,
+                    buf.as_mut_ptr().cast(),
+                    buf.len() as u32,
+                    &mut read_len,
+                )
+            };
+            if ok == 0 {
+                return Err("network read interrupted".to_owned());
+            }
+            if read_len == 0 {
+                break;
+            }
+            total_written = total_written.saturating_add(read_len as usize);
+            if total_written > max_bytes {
+                return Err("response exceeded maximum allowed size".to_owned());
+            }
+            writer
+                .write_all(&buf[..read_len as usize])
+                .map_err(|e| format!("failed to write response data: {e}"))?;
+        }
+        writer
+            .flush()
+            .map_err(|e| format!("failed to flush response data: {e}"))?;
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+pub fn check_for_update() -> Result<UpdateInfo, String> {
+    let mut body = Vec::new();
+    winhttp::https_get_to_writer(
+        REPO_API_LATEST,
+        Some("Accept: application/vnd.github+json\r\n"),
+        15_000,
+        4 * 1024 * 1024,
+        &mut body,
+    )?;
+
+    let raw = String::from_utf8_lossy(&body);
     let trimmed = raw.trim().trim_start_matches('\u{feff}');
     let json: serde_json::Value =
         serde_json::from_str(trimmed).map_err(|e| format!("invalid release metadata: {e}"))?;
@@ -143,42 +392,24 @@ pub fn download_and_launch_installer(
         .ok_or_else(|| "invalid installer filename".to_owned())?;
 
     let temp_path = std::env::temp_dir().join(&safe_name);
-    let temp_str = temp_path.to_string_lossy().replace('\'', "''");
-    let url_esc = installer_url.replace('\'', "''");
-
-    let dl_script = format!(
-        "$ProgressPreference='SilentlyContinue'; \
-         Invoke-WebRequest -Uri '{url_esc}' -OutFile '{temp_str}' -UseBasicParsing -TimeoutSec 180"
-    );
-    let dl = Command::new("powershell.exe")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &dl_script])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("failed to download update: {e}"))?;
-
-    if !dl.status.success() || !temp_path.exists() {
-        let stderr = String::from_utf8_lossy(&dl.stderr);
-        return Err(format!("update download failed: {}", stderr.trim()));
+    {
+        let file = std::fs::File::create(&temp_path)
+            .map_err(|e| format!("failed to create temp installer file: {e}"))?;
+        let mut writer = std::io::BufWriter::new(file);
+        winhttp::https_get_to_writer(
+            installer_url,
+            None,
+            180_000,
+            256 * 1024 * 1024,
+            &mut writer,
+        )?;
     }
 
-    let relaunch_exe = std::env::current_exe()
-        .ok()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default()
-        .replace('\'', "''");
-
-    // Wait briefly for current process to exit, run silent installer in-place, relaunch updated app, clean up temp file.
-    let helper = format!(
-        "Start-Sleep -Milliseconds 900; \
-         $p = Start-Process -FilePath '{temp_str}' -ArgumentList '/S' -Wait -PassThru; \
-         Remove-Item -LiteralPath '{temp_str}' -Force -ErrorAction SilentlyContinue; \
-         if ($p.ExitCode -eq 0 -and (Test-Path -LiteralPath '{relaunch_exe}')) {{ Start-Process -FilePath '{relaunch_exe}' }}"
-    );
-    Command::new("powershell.exe")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &helper])
-        .creation_flags(CREATE_NO_WINDOW)
+    // Launch the installer directly without spawning PowerShell.
+    std::process::Command::new(&temp_path)
+        .arg("/S")
         .spawn()
-        .map_err(|e| format!("failed to start updater: {e}"))?;
+        .map_err(|e| format!("failed to launch installer: {e}"))?;
 
     Ok(())
 }
@@ -198,5 +429,14 @@ mod tests {
         assert!(is_newer("v1.0.0", "0.9.9"));
         assert!(!is_newer("0.2.0", "0.2.0"));
         assert!(!is_newer("0.1.9", "0.2.0"));
+    }
+
+    #[test]
+    fn https_url_parser_works() {
+        let (host, port, path) = parse_https_url(REPO_API_LATEST).unwrap();
+        assert_eq!(host, "api.github.com");
+        assert_eq!(port, 443);
+        assert_eq!(path, "/repos/Sujalx77/Rustyrar/releases/latest");
+        assert!(parse_https_url("http://example.com").is_err());
     }
 }

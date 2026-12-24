@@ -4,9 +4,10 @@ mod updater;
 use context_menu::ContextMenuStatus;
 use updater::UpdateInfo;
 use rustyrar_core::{
-    ArchiveListing, CancelToken, CreateOptions, ExtractOptions, ExtractTarget, OperationSummary,
-    PreviewContent, ProgressEvent, ProgressTracker, RustyRarError, TestSummary, create_archive,
-    extract_archive, list_archive, preview_entry, test_archive,
+    ArchiveFormat, ArchiveListing, CancelToken, CompressionLevel, CreateOptions, ExtractOptions,
+    ExtractTarget, OperationSummary, PreviewContent, ProgressEvent, ProgressTracker,
+    RustyRarError, TestSummary, create_archive, extract_archive, list_archive, preview_entry,
+    test_archive,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -199,6 +200,7 @@ fn start_create_cmd(
     app: AppHandle,
     state: State<'_, AppState>,
     options: CreateOptions,
+    rar_exe_path: Option<String>,
 ) -> Result<u64, CommandError> {
     let job_id = state.next_job_id.fetch_add(1, Ordering::SeqCst) + 1;
     let cancel = CancelToken::new();
@@ -221,11 +223,174 @@ fn start_create_cmd(
 
     let app_clone = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let result = create_archive(&options, &tracker, &cancel);
+        let result = if options.format == ArchiveFormat::Rar {
+            create_rar_external(&options, rar_exe_path.as_deref(), &tracker, &cancel)
+        } else {
+            create_archive(&options, &tracker, &cancel)
+        };
         finish_job(&app_clone, job_id, result.map(|s| (Some(s), None)));
     });
 
     Ok(job_id)
+}
+
+#[tauri::command]
+fn detect_rar_exe_cmd() -> Option<String> {
+    detect_rar_exe().map(|p| p.to_string_lossy().into_owned())
+}
+
+fn detect_rar_exe() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        for cand in [
+            r"C:\Program Files\WinRAR\Rar.exe",
+            r"C:\Program Files (x86)\WinRAR\Rar.exe",
+        ] {
+            let p = PathBuf::from(cand);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        if let Ok(out) = std::process::Command::new("where.exe")
+            .arg("rar.exe")
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            if out.status.success() {
+                if let Some(line) = String::from_utf8_lossy(&out.stdout).lines().next() {
+                    let p = PathBuf::from(line.trim());
+                    if p.is_file() {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+        None
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+fn create_rar_external(
+    options: &CreateOptions,
+    rar_exe_path: Option<&str>,
+    tracker: &ProgressTracker,
+    cancel: &CancelToken,
+) -> Result<OperationSummary, RustyRarError> {
+    cancel.check()?;
+    let exe_path = rar_exe_path
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(detect_rar_exe)
+        .filter(|p| p.is_file())
+        .ok_or_else(|| {
+            RustyRarError::InvalidInput(
+                "Creating .rar archives requires WinRAR's external Rar.exe. Configure its path in Settings."
+                    .to_owned(),
+            )
+        })?;
+
+    if options.inputs.is_empty() {
+        return Err(RustyRarError::InvalidInput(
+            "at least one input file or folder is required".to_owned(),
+        ));
+    }
+    if let Some(parent) = options.output_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let m_flag = match options.level {
+        CompressionLevel::Store => "-m0",
+        CompressionLevel::Fast => "-m1",
+        CompressionLevel::Normal => "-m3",
+        CompressionLevel::Maximum => "-m5",
+    };
+
+    tracker.set_totals(options.inputs.len() as u64, 0);
+    tracker.set_current_file(
+        options
+            .output_path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy(),
+    );
+
+    let mut cmd = std::process::Command::new(&exe_path);
+    cmd.args(["a", "-r", "-ep1", "-y", m_flag]);
+    if let Some(pw) = options.password.as_deref().filter(|s| !s.is_empty()) {
+        cmd.arg(format!("-p{pw}"));
+    }
+    cmd.arg(&options.output_path);
+    for input in &options.inputs {
+        cmd.arg(input);
+    }
+    cmd.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| RustyRarError::Rar(format!("failed to launch Rar.exe: {e}")))?;
+
+    loop {
+        if cancel.is_cancelled() {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_file(&options.output_path);
+            return Err(RustyRarError::Cancelled);
+        }
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(60)),
+            Err(e) => return Err(RustyRarError::Rar(format!("Rar.exe wait error: {e}"))),
+        }
+    }
+
+    let out = child
+        .wait_with_output()
+        .map_err(|e| RustyRarError::Rar(format!("Rar.exe output error: {e}")))?;
+    if !out.status.success() {
+        let err_txt = String::from_utf8_lossy(&out.stderr);
+        let std_txt = String::from_utf8_lossy(&out.stdout);
+        let detail = if !err_txt.trim().is_empty() {
+            err_txt.trim()
+        } else {
+            std_txt.trim()
+        };
+        return Err(RustyRarError::Rar(format!(
+            "Rar.exe failed (exit {}): {}",
+            out.status.code().unwrap_or(-1),
+            detail.lines().last().unwrap_or("unknown error")
+        )));
+    }
+
+    let bytes = fs::metadata(&options.output_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
+    tracker.inc_bytes(bytes);
+    tracker.inc_files(options.inputs.len() as u64);
+    tracker.finish();
+    let snap = tracker.snapshot();
+
+    Ok(OperationSummary {
+        output_path: options.output_path.clone(),
+        format: ArchiveFormat::Rar,
+        files_processed: options.inputs.len() as u64,
+        bytes_processed: bytes,
+        elapsed_ms: snap.elapsed_ms,
+        average_speed_mb_s: snap.speed_mb_s,
+    })
 }
 
 #[tauri::command]
@@ -534,9 +699,17 @@ fn set_window_mode_cmd(app: AppHandle, compact: bool) -> Result<(), String> {
 fn open_folder_cmd(path: String) -> Result<(), String> {
     #[cfg(windows)]
     {
-        std::process::Command::new("explorer.exe")
-            .arg(&path)
-            .spawn()
+        let p = Path::new(&path);
+        if !p.exists() {
+            return Err(format!("path does not exist: {path}"));
+        }
+        let mut cmd = std::process::Command::new("explorer.exe");
+        if p.is_file() {
+            cmd.arg(format!("/select,{path}"));
+        } else {
+            cmd.arg(&path);
+        }
+        cmd.spawn()
             .map_err(|e| format!("failed to open folder: {e}"))?;
         Ok(())
     }
@@ -557,44 +730,76 @@ fn configure_webview2_fallback() {
     if std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_some() {
         return;
     }
-    let system_dir = PathBuf::from(r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application");
-    if has_webview2_exe(&system_dir) {
-        return;
-    }
-    if let Some(local_app) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        let user_wv = local_app.join("Microsoft").join("EdgeWebView").join("Application");
-        if has_webview2_exe(&user_wv) {
-            return;
-        }
-        let portable_wv = local_app.join("Programs").join("rustyrar-webview2");
-        if portable_wv.join("msedgewebview2.exe").exists() {
-            // SAFETY: executed once at process startup before Tauri spawns worker threads.
-            unsafe {
-                std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &portable_wv);
-            }
-            return;
-        }
-    }
+
+    // 1. Prefer a bundled Fixed Version WebView2 folder right beside the executable (offline / portable).
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let beside = dir.join("webview2");
-            if beside.join("msedgewebview2.exe").exists() {
+            if let Some(found) = find_webview2_folder(&dir.join("webview2")) {
+                // SAFETY: executed once at process startup before Tauri spawns worker threads.
                 unsafe {
-                    std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &beside);
+                    std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &found);
                 }
+                return;
             }
+        }
+    }
+
+    // 2. Check per-user portable WebView2 folder.
+    if let Some(local_app) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        if let Some(found) = find_webview2_folder(&local_app.join("Programs").join("rustyrar-webview2")) {
+            unsafe {
+                std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &found);
+            }
+            return;
+        }
+    }
+
+    // 3. Standard Evergreen WebView2 Runtime installations (system-wide or per-user).
+    for sys_root in [
+        PathBuf::from(r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application"),
+        PathBuf::from(r"C:\Program Files\Microsoft\EdgeWebView\Application"),
+    ] {
+        if find_webview2_folder(&sys_root).is_some() {
+            return;
+        }
+    }
+    if let Some(local_app) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        let user_wv = local_app
+            .join("Microsoft")
+            .join("EdgeWebView")
+            .join("Application");
+        if find_webview2_folder(&user_wv).is_some() {
+            return;
+        }
+    }
+
+    // 4. Fallback to Microsoft Edge browser's own WebView2 binaries if standalone runtime is absent.
+    for edge_root in [
+        PathBuf::from(r"C:\Program Files (x86)\Microsoft\Edge\Application"),
+        PathBuf::from(r"C:\Program Files\Microsoft\Edge\Application"),
+    ] {
+        if let Some(found) = find_webview2_folder(&edge_root) {
+            unsafe {
+                std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &found);
+            }
+            return;
         }
     }
 }
 
 #[cfg(windows)]
-fn has_webview2_exe(app_root: &Path) -> bool {
-    let Ok(entries) = fs::read_dir(app_root) else {
-        return false;
-    };
-    entries
+fn find_webview2_folder(app_root: &Path) -> Option<PathBuf> {
+    if app_root.join("msedgewebview2.exe").is_file() {
+        return Some(app_root.to_path_buf());
+    }
+    let entries = fs::read_dir(app_root).ok()?;
+    let mut matches: Vec<PathBuf> = entries
         .flatten()
-        .any(|e| e.path().join("msedgewebview2.exe").exists())
+        .map(|e| e.path())
+        .filter(|p| p.is_dir() && p.join("msedgewebview2.exe").is_file())
+        .collect();
+    matches.sort();
+    matches.pop()
 }
 
 #[cfg(windows)]
@@ -682,6 +887,7 @@ pub fn run_with_action(
             start_extract_cmd,
             start_create_cmd,
             start_test_cmd,
+            detect_rar_exe_cmd,
             cancel_job_cmd,
             set_job_paused_cmd,
             prepare_drag_out_cmd,
