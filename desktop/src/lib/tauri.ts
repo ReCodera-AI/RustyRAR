@@ -54,8 +54,19 @@ export async function startExtract(options: ExtractOptions, threads = 0): Promis
   return invoke<number>("start_extract_cmd", { options, threads });
 }
 
-export async function startCreate(options: CreateOptions): Promise<number> {
-  return invoke<number>("start_create_cmd", { options });
+export async function startCreate(
+  options: CreateOptions,
+  rarExePath?: string | null,
+): Promise<number> {
+  return invoke<number>("start_create_cmd", {
+    options,
+    rarExePath: rarExePath?.trim() || null,
+  });
+}
+
+export async function detectRarExe(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string | null>("detect_rar_exe_cmd");
 }
 
 export async function startTest(archivePath: string, password?: string | null): Promise<number> {
@@ -114,7 +125,7 @@ export async function setContextMenuEnabled(enabled: boolean): Promise<ContextMe
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "0.3.1";
+  if (!isTauriRuntime()) return "0.3.7";
   return invoke<string>("get_app_version_cmd");
 }
 
@@ -180,6 +191,16 @@ export async function pickSaveArchivePath(defaultName: string, ext: string): Pro
     title: "Create archive",
     defaultPath: defaultName,
     filters: [{ name: `${ext.toUpperCase()} Archive`, extensions: ext.split(".") }],
+  });
+  return typeof res === "string" ? res : null;
+}
+
+export async function pickRarExecutable(): Promise<string | null> {
+  const res = await open({
+    multiple: false,
+    directory: false,
+    title: "Select WinRAR Rar.exe",
+    filters: [{ name: "Rar.exe", extensions: ["exe"] }],
   });
   return typeof res === "string" ? res : null;
 }

@@ -27,7 +27,13 @@ import {
   Separator,
   Switch,
 } from "@/components/ui/primitives";
-import { pickFilesOrFolders, pickFolderDestination, pickSaveArchivePath } from "@/lib/tauri";
+import {
+  detectRarExe,
+  pickFilesOrFolders,
+  pickFolderDestination,
+  pickRarExecutable,
+  pickSaveArchivePath,
+} from "@/lib/tauri";
 import { basename, dirname } from "@/lib/format";
 import type {
   ArchiveFormat,
@@ -44,6 +50,8 @@ import type {
 interface CreateArchiveDialogProps {
   open: boolean;
   initialInputs: string[];
+  rarExePath: string;
+  onOpenSettings: () => void;
   onOpenChange: (open: boolean) => void;
   onConfirm: (opts: {
     inputs: string[];
@@ -69,6 +77,8 @@ const FORMAT_EXT: Record<ArchiveFormat, string> = {
 export function CreateArchiveDialog({
   open,
   initialInputs,
+  rarExePath,
+  onOpenSettings,
   onOpenChange,
   onConfirm,
 }: CreateArchiveDialogProps) {
@@ -99,17 +109,18 @@ export function CreateArchiveDialog({
 
   const handleFormatChange = (next: ArchiveFormat) => {
     setFormat(next);
-    if (next !== "zip" && next !== "seven_z") {
+    if (next !== "zip" && next !== "seven_z" && next !== "rar") {
       setEncrypt(false);
       setPassword("");
     }
     if (outputPath) {
-      const stripped = outputPath.replace(/\.(zip|7z|tar\.gz|tar\.zst|tgz|tzst|tar|gz|zst)$/i, "");
+      const stripped = outputPath.replace(/\.(zip|7z|rar|tar\.gz|tar\.zst|tgz|tzst|tar|gz|zst)$/i, "");
       setOutputPath(`${stripped}.${FORMAT_EXT[next]}`);
     }
   };
 
-  const supportsAes = format === "zip" || format === "seven_z";
+  const supportsEncryption = format === "zip" || format === "seven_z" || format === "rar";
+  const hasRarExe = Boolean(rarExePath.trim());
 
   const addItems = async (dir: boolean) => {
     const picked = await pickFilesOrFolders(dir);
@@ -139,8 +150,12 @@ export function CreateArchiveDialog({
       setErr("Choose an output archive path.");
       return;
     }
+    if (format === "rar" && !hasRarExe) {
+      setErr("Creating .rar archives requires WinRAR's Rar.exe. Configure it in Settings first.");
+      return;
+    }
     if (encrypt && !password.trim()) {
-      setErr("Enter an AES-256 encryption password or turn encryption off.");
+      setErr("Enter an encryption password or turn encryption off.");
       return;
     }
     onConfirm({
@@ -148,7 +163,7 @@ export function CreateArchiveDialog({
       outputPath: outputPath.trim(),
       format,
       level,
-      password: encrypt && supportsAes ? password : null,
+      password: encrypt && supportsEncryption ? password : null,
       threads: Math.max(0, Number.parseInt(threads, 10) || 0),
     });
     onOpenChange(false);
@@ -217,6 +232,7 @@ export function CreateArchiveDialog({
                     <SelectGroup>
                       <SelectItem value="zip">ZIP (.zip)</SelectItem>
                       <SelectItem value="seven_z">7-Zip (.7z)</SelectItem>
+                      <SelectItem value="rar">RAR (.rar · via Rar.exe)</SelectItem>
                       <SelectItem value="tar_gz">TAR + GZip (.tar.gz)</SelectItem>
                       <SelectItem value="zst">Zstandard (.zst)</SelectItem>
                       <SelectItem value="tar_zst">TAR + Zstd (.tar.zst)</SelectItem>
@@ -259,6 +275,29 @@ export function CreateArchiveDialog({
               </div>
             </Field>
 
+            {format === "rar" ? (
+              <div className="flex items-center justify-between gap-2 rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-surface)] px-3 py-2 text-[12px]">
+                <span className="truncate text-[var(--rr-text-muted)]">
+                  {hasRarExe
+                    ? `Using external Rar.exe: ${rarExePath}`
+                    : "Creating .rar requires WinRAR's external Rar.exe (not bundled)."}
+                </span>
+                {!hasRarExe ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      onOpenChange(false);
+                      onOpenSettings();
+                    }}
+                  >
+                    Configure
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
             <div className="grid grid-cols-[1fr_140px] gap-3">
               <Field orientation="horizontal" className="rounded-[var(--rr-r-8)] border border-[var(--rr-line)] px-3 py-2">
                 <div className="flex flex-col">
@@ -267,12 +306,12 @@ export function CreateArchiveDialog({
                     AES-256 encryption
                   </FieldLabel>
                   <FieldDescription>
-                    {supportsAes ? "Encrypt archive entries" : "Available for ZIP and 7Z"}
+                    {supportsEncryption ? "Encrypt archive entries" : "Available for ZIP, 7Z, and RAR"}
                   </FieldDescription>
                 </div>
                 <Switch
                   checked={encrypt}
-                  disabled={!supportsAes}
+                  disabled={!supportsEncryption}
                   onCheckedChange={setEncrypt}
                   aria-label="Enable AES-256 encryption"
                 />
@@ -292,7 +331,7 @@ export function CreateArchiveDialog({
               </Field>
             </div>
 
-            {encrypt && supportsAes ? (
+            {encrypt && supportsEncryption ? (
               <Field>
                 <FieldLabel htmlFor="create-password">Encryption password</FieldLabel>
                 <Input
@@ -527,6 +566,8 @@ interface SettingsDialogProps {
   onThemeChange: (theme: ThemeMode) => void;
   density: DensityMode;
   onDensityChange: (density: DensityMode) => void;
+  rarExePath: string;
+  onRarExePathChange: (path: string) => void;
   contextMenuStatus: ContextMenuStatus;
   onToggleContextMenu: (enable: boolean) => Promise<void>;
   appVersion: string;
@@ -545,6 +586,8 @@ export function SettingsDialog({
   onThemeChange,
   density,
   onDensityChange,
+  rarExePath,
+  onRarExePathChange,
   contextMenuStatus,
   onToggleContextMenu,
   appVersion,
@@ -557,6 +600,7 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const [savingCtx, setSavingCtx] = useState(false);
   const [ctxErr, setCtxErr] = useState<string | null>(null);
+  const [rarStatus, setRarStatus] = useState<string | null>(null);
 
   const handleCtxToggle = async (next: boolean) => {
     setSavingCtx(true);
@@ -621,7 +665,7 @@ export function SettingsDialog({
             <div className="flex flex-col pr-4">
               <FieldLabel>Windows Explorer context menu</FieldLabel>
               <FieldDescription>
-                Adds "Compress with RustyRAR" and "Extract Here" to right-click menus under current user (HKCU, reversible, no admin required).
+                Adds a unified "RustyRAR" submenu and "Compress with RustyRAR" to right-click menus under current user (HKCU, reversible, no admin required).
               </FieldDescription>
             </div>
             <Switch
@@ -638,6 +682,59 @@ export function SettingsDialog({
               <span>{ctxErr}</span>
             </Alert>
           ) : null}
+
+          <Separator className="my-1" />
+
+          <Field>
+            <FieldLabel htmlFor="settings-rar-exe">External RAR encoder (optional)</FieldLabel>
+            <FieldDescription>
+              Point to WinRAR's Rar.exe to enable creating .rar archives without bundling proprietary code.
+            </FieldDescription>
+            <div className="mt-1 flex gap-2">
+              <Input
+                id="settings-rar-exe"
+                value={rarExePath}
+                onChange={(e) => {
+                  setRarStatus(null);
+                  onRarExePathChange(e.target.value);
+                }}
+                placeholder="C:\Program Files\WinRAR\Rar.exe"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  const chosen = await pickRarExecutable();
+                  if (chosen) {
+                    onRarExePathChange(chosen);
+                    setRarStatus(null);
+                  }
+                }}
+              >
+                Browse…
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  const found = await detectRarExe();
+                  if (found) {
+                    onRarExePathChange(found);
+                    setRarStatus(`Detected: ${found}`);
+                  } else {
+                    setRarStatus("WinRAR Rar.exe was not found on this device.");
+                  }
+                }}
+              >
+                Auto-detect
+              </Button>
+            </div>
+            {rarStatus ? (
+              <span className="mt-1 text-[11px] text-[var(--rr-text-subtle)]">{rarStatus}</span>
+            ) : null}
+          </Field>
 
           <Separator className="my-1" />
 

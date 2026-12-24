@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { AlertCircle, CheckCircle2, FolderOpen, Maximize2, Minimize2, Minus, Pause, Play, X } from "lucide-react";
@@ -51,9 +51,36 @@ export function OperationCenter({
 }: OperationCenterProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const [autoCloseSec, setAutoCloseSec] = useState<number | null>(null);
+  const [keepOpen, setKeepOpen] = useState(false);
 
   const isRunning = activeJobId !== null;
   const visible = isRunning || lastOutcome !== null;
+
+  // Quick standalone window auto-closes 3s after a successful operation (unless cancelled or user clicks Keep open).
+  useEffect(() => {
+    if (!standalone || isRunning || !lastOutcome?.ok || keepOpen) {
+      setAutoCloseSec(null);
+      return;
+    }
+    setAutoCloseSec(3);
+    const interval = window.setInterval(() => {
+      setAutoCloseSec((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          onCloseWindow?.();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [standalone, isRunning, lastOutcome, keepOpen, onCloseWindow]);
+
+  useEffect(() => {
+    if (isRunning) setKeepOpen(false);
+  }, [isRunning]);
 
   useGSAP(
     () => {
@@ -69,7 +96,7 @@ export function OperationCenter({
       });
       return () => mm.revert();
     },
-    { scope: modalRef, dependencies: [isRunning, inBackground, lastOutcome !== null] },
+    { dependencies: [isRunning, inBackground, lastOutcome !== null] },
   );
 
   if (!visible && !standalone) return null;
@@ -260,18 +287,39 @@ export function OperationCenter({
             </div>
 
             <div className="mt-auto flex items-center justify-between gap-2 pt-0.5">
-              <Button variant="ghost" size="sm" onClick={onOpenFullApp}>
-                Open app
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setKeepOpen(true);
+                    onOpenFullApp?.();
+                  }}
+                >
+                  Open app
+                </Button>
+                {autoCloseSec !== null && autoCloseSec > 0 ? (
+                  <Button variant="ghost" size="sm" onClick={() => setKeepOpen(true)}>
+                    Keep open
+                  </Button>
+                ) : null}
+              </div>
               <div className="flex items-center gap-2">
                 {lastOutcome.ok && outPath && onOpenFolder ? (
-                  <Button variant="outline" size="sm" onClick={() => onOpenFolder(outPath)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setKeepOpen(true);
+                      onOpenFolder(outPath);
+                    }}
+                  >
                     <FolderOpen className="size-3.5" />
                     Open folder
                   </Button>
                 ) : null}
                 <Button size="sm" onClick={onCloseWindow}>
-                  Close
+                  {autoCloseSec !== null && autoCloseSec > 0 ? `Close (${autoCloseSec}s)` : "Close"}
                 </Button>
               </div>
             </div>

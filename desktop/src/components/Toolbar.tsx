@@ -10,6 +10,7 @@ import {
   Lock,
   PackagePlus,
   Plus,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, SimpleTooltip } from "@/components/ui/primitives";
@@ -28,6 +29,7 @@ interface ToolbarProps {
   onOpenCreateDialog: () => void;
   onExtractHere: () => void;
   onExtractToFolder: () => void;
+  onSmartExtract: () => void;
   onExtractCustom: () => void;
   onTestArchive: () => void;
   onTogglePreview: () => void;
@@ -47,6 +49,7 @@ export function Toolbar({
   onOpenCreateDialog,
   onExtractHere,
   onExtractToFolder,
+  onSmartExtract,
   onExtractCustom,
   onTestArchive,
   onTogglePreview,
@@ -158,7 +161,13 @@ export function Toolbar({
           {listing ? (
             <>
               <div className="mx-1 h-4 w-px bg-[var(--rr-line)]" />
-              <Button variant="default" size="sm" disabled={busy} onClick={onExtractToFolder}>
+              <SimpleTooltip content="Smart extract: extracts here for a single root item, or into a folder for multiple items">
+                <Button variant="default" size="sm" disabled={busy} onClick={onSmartExtract}>
+                  <Sparkles data-icon="inline-start" />
+                  Smart extract
+                </Button>
+              </SimpleTooltip>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={onExtractToFolder}>
                 <FolderOutput data-icon="inline-start" />
                 {selectedCount > 0 ? `Extract selected (${selectedCount})` : "Extract to folder"}
               </Button>

@@ -20,6 +20,7 @@ import {
 import {
   cancelJob,
   checkForUpdate,
+  detectRarExe,
   getAppVersion,
   getContextMenuStatus,
   getQuickPlaces,
@@ -70,6 +71,31 @@ interface HistoryFrame {
 const RECENT_STORAGE_KEY = "rustyrar.recentArchives";
 const THEME_STORAGE_KEY = "rustyrar.theme";
 const DENSITY_STORAGE_KEY = "rustyrar.density";
+const RAR_EXE_STORAGE_KEY = "rustyrar.rarExePath";
+
+type PendingRetryJob =
+  | {
+      kind: "extract";
+      archivePath: string;
+      target: ExtractTarget;
+      overwrite: boolean;
+      selectedEntries: string[];
+    }
+  | { kind: "test"; archivePath: string }
+  | { kind: "open"; archivePath: string };
+
+function computeSmartExtractTarget(listing: ArchiveListing): ExtractTarget {
+  const top = new Set<string>();
+  for (const e of listing.entries) {
+    const clean = e.path.replace(/^[/\\]+/, "");
+    const first = clean.split(/[/\\]/).find((s) => s.length > 0);
+    if (first) {
+      top.add(first);
+      if (top.size > 1) return { mode: "to_folder" };
+    }
+  }
+  return top.size === 1 ? { mode: "here" } : { mode: "to_folder" };
+}
 
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -130,7 +156,8 @@ export function App() {
   const [lastOutcome, setLastOutcome] = useState<JobFinishedPayload | null>(null);
   const pendingActionRef = useRef<string | null>(null);
   const startupStartedRef = useRef(false);
-  const activeArchiveRef = useRef<string | null>(null);
+  const activeJobRetryRef = useRef<PendingRetryJob | null>(null);
+  const historyIndexRef = useRef(-1);
 
   // Dialogs
   const [createOpen, setCreateOpen] = useState(false);
@@ -138,17 +165,15 @@ export function App() {
   const [extractOpen, setExtractOpen] = useState(false);
   const [passwordPromptOpen, setPasswordPromptOpen] = useState(false);
   const [passwordPromptErr, setPasswordPromptErr] = useState<string | null>(null);
-  const [pendingPasswordTarget, setPendingPasswordTarget] = useState<{
-    path: string;
-    action: "open" | "extract_here" | "extract_folder" | "test";
-  } | null>(null);
+  const [pendingPasswordTarget, setPendingPasswordTarget] = useState<PendingRetryJob | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [rarExePath, setRarExePath] = useState<string>(() => localStorage.getItem(RAR_EXE_STORAGE_KEY) ?? "");
   const [contextMenuStatus, setContextMenuStatus] = useState<ContextMenuStatus>({
     supported: false,
     enabled: false,
     executable: null,
   });
-  const [appVersion, setAppVersion] = useState("0.3.1");
+  const [appVersion, setAppVersion] = useState("0.3.7");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -168,6 +193,14 @@ export function App() {
     localStorage.setItem(DENSITY_STORAGE_KEY, density);
   }, [density]);
 
+  useEffect(() => {
+    localStorage.setItem(RAR_EXE_STORAGE_KEY, rarExePath);
+  }, [rarExePath]);
+
+  useEffect(() => {
+    historyIndexRef.current = historyIndex;
+  }, [historyIndex]);
+
   const recordRecentArchive = useCallback((path: string) => {
     setRecentArchives((prev) => {
       const next = [path, ...prev.filter((p) => p !== path)].slice(0, 10);
@@ -177,9 +210,11 @@ export function App() {
   }, []);
 
   const pushHistory = useCallback((frame: HistoryFrame) => {
-    setHistory((prev) => [...prev.slice(0, historyIndex + 1), frame]);
-    setHistoryIndex((i) => i + 1);
-  }, [historyIndex]);
+    const idx = historyIndexRef.current;
+    setHistory((prev) => [...prev.slice(0, idx + 1), frame]);
+    historyIndexRef.current = idx + 1;
+    setHistoryIndex(idx + 1);
+  }, []);
 
   const openDiskFolder = useCallback(
     async (path: string, recordHist = true) => {
@@ -207,12 +242,12 @@ export function App() {
   );
 
   const openArchive = useCallback(
-    async (path: string, password: string | null = null, recordHist = true) => {
+    async (path: string, password: string | null = null, recordHist = true, initialSubPath = "") => {
       setBannerError(null);
       try {
         const data = await listArchive(path, password);
         setListing(data);
-        setArchiveSubPath("");
+        setArchiveSubPath(initialSubPath);
         setArchivePassword(password);
         setDiskPath(null);
         setDiskItems([]);
@@ -224,12 +259,12 @@ export function App() {
         setSearchQuery("");
         recordRecentArchive(path);
         if (recordHist) {
-          pushHistory({ kind: "archive", path, subPath: "" });
+          pushHistory({ kind: "archive", path, subPath: initialSubPath });
         }
       } catch (err) {
         const e = err as { code?: string; message?: string };
         if (e?.code === "password_required" || e?.code === "invalid_password") {
-          setPendingPasswordTarget({ path, action: "open" });
+          setPendingPasswordTarget({ kind: "open", archivePath: path });
           setPasswordPromptErr(
             e.code === "invalid_password" ? "Incorrect password. Try again." : null,
           );
@@ -241,6 +276,11 @@ export function App() {
     },
     [pushHistory, recordRecentArchive],
   );
+
+  const openArchiveRef = useRef(openArchive);
+  openArchiveRef.current = openArchive;
+  const openDiskFolderRef = useRef(openDiskFolder);
+  openDiskFolderRef.current = openDiskFolder;
 
   // Startup initialization + Tauri event listeners
   useEffect(() => {
@@ -270,13 +310,13 @@ export function App() {
         setLastOutcome(payload);
         if (payload.ok && payload.summary && pendingActionRef.current === "open_created") {
           pendingActionRef.current = null;
-          openArchive(payload.summary.outputPath);
+          void openArchiveRef.current(payload.summary.outputPath);
         } else if (!payload.ok && (payload.errorCode === "password_required" || payload.errorCode === "invalid_password")) {
-          const pwArchive = activeArchiveRef.current;
-          if (pwArchive) {
-            setPendingPasswordTarget({ path: pwArchive, action: "extract_folder" });
+          const retry = activeJobRetryRef.current;
+          if (retry) {
+            setPendingPasswordTarget(retry);
             setPasswordPromptErr(
-              payload.errorCode === "invalid_password" ? "Incorrect password." : null,
+              payload.errorCode === "invalid_password" ? "Incorrect password. Try again." : null,
             );
             setPasswordPromptOpen(true);
           }
@@ -297,7 +337,7 @@ export function App() {
         if (type !== "drop" || paths.length === 0) return;
 
         if (paths.length === 1 && (await isArchiveFile(paths[0]))) {
-          await openArchive(paths[0]);
+          await openArchiveRef.current(paths[0]);
         } else {
           setCreateInputs(paths);
           setCreateOpen(true);
@@ -313,17 +353,21 @@ export function App() {
       startupStartedRef.current = true;
 
       try {
-        const [places, startup, startupAction, ctx, ver] = await Promise.all([
+        const [places, startup, startupAction, ctx, ver, detectedRar] = await Promise.all([
           getQuickPlaces(),
           getStartupArchive(),
           getStartupAction(),
           getContextMenuStatus(),
           getAppVersion(),
+          detectRarExe(),
         ]);
         if (disposed) return;
         setQuickPlaces(places);
         setContextMenuStatus(ctx);
         setAppVersion(ver);
+        if (detectedRar && !localStorage.getItem(RAR_EXE_STORAGE_KEY)) {
+          setRarExePath(detectedRar);
+        }
 
         // Silent background update check (fails quietly when offline)
         void checkForUpdate()
@@ -336,13 +380,19 @@ export function App() {
           setStandaloneMode(true);
           if (startupAction.kind === "extractHere" || startupAction.kind === "extractToFolder") {
             const archivePath = startupAction.archivePath;
-            activeArchiveRef.current = archivePath;
             const parent = dirname(archivePath);
             if (parent) {
-              void openDiskFolder(parent);
+              void openDiskFolderRef.current(parent);
             }
             const target: ExtractTarget =
               startupAction.kind === "extractHere" ? { mode: "here" } : { mode: "to_folder" };
+            activeJobRetryRef.current = {
+              kind: "extract",
+              archivePath,
+              target,
+              overwrite: true,
+              selectedEntries: [],
+            };
             const destLabel =
               startupAction.kind === "extractHere"
                 ? parent
@@ -366,8 +416,9 @@ export function App() {
           } else if (startupAction.kind === "createZip") {
             const parent = dirname(startupAction.outputPath);
             if (parent) {
-              void openDiskFolder(parent);
+              void openDiskFolderRef.current(parent);
             }
+            activeJobRetryRef.current = null;
             pendingActionRef.current = "open_created";
             const meta: ActiveJobMeta = {
               operation: "create",
@@ -388,10 +439,10 @@ export function App() {
             setActiveJobId(jobId);
           }
         } else if (startup) {
-          await openArchive(startup);
+          await openArchiveRef.current(startup);
         } else if (places.length > 0) {
           const downloads = places.find((p) => p.id === "downloads") ?? places[0];
-          await openDiskFolder(downloads.path);
+          await openDiskFolderRef.current(downloads.path);
         }
       } catch (err) {
         setActiveJobMeta(null);
@@ -544,31 +595,33 @@ export function App() {
     pushHistory({ kind: "archive", path: listing.archivePath, subPath });
   };
 
-  const goBack = () => {
+  const goBack = useCallback(() => {
     if (historyIndex <= 0) return;
     const target = history[historyIndex - 1];
+    historyIndexRef.current = historyIndex - 1;
     setHistoryIndex(historyIndex - 1);
     if (target.kind === "disk") {
-      openDiskFolder(target.path, false);
+      void openDiskFolder(target.path, false);
     } else if (listing?.archivePath === target.path) {
       setArchiveSubPath(target.subPath ?? "");
     } else {
-      openArchive(target.path, archivePassword, false);
+      void openArchive(target.path, archivePassword, false, target.subPath ?? "");
     }
-  };
+  }, [historyIndex, history, listing, archivePassword, openDiskFolder, openArchive]);
 
-  const goForward = () => {
+  const goForward = useCallback(() => {
     if (historyIndex >= history.length - 1) return;
     const target = history[historyIndex + 1];
+    historyIndexRef.current = historyIndex + 1;
     setHistoryIndex(historyIndex + 1);
     if (target.kind === "disk") {
-      openDiskFolder(target.path, false);
+      void openDiskFolder(target.path, false);
     } else if (listing?.archivePath === target.path) {
       setArchiveSubPath(target.subPath ?? "");
     } else {
-      openArchive(target.path, archivePassword, false);
+      void openArchive(target.path, archivePassword, false, target.subPath ?? "");
     }
-  };
+  }, [historyIndex, history, listing, archivePassword, openDiskFolder, openArchive]);
 
   const goUp = () => {
     if (listing) {
@@ -604,7 +657,13 @@ export function App() {
           : target.mode === "here"
             ? parent
             : `${parent}\\${stripArchiveExtension(basename(archivePath))}`;
-      activeArchiveRef.current = archivePath;
+      activeJobRetryRef.current = {
+        kind: "extract",
+        archivePath,
+        target,
+        overwrite,
+        selectedEntries: selected,
+      };
       setJobInBackground(false);
       setActiveJobMeta({
         operation: "extract",
@@ -625,19 +684,20 @@ export function App() {
     }
   };
 
-  const runTest = async () => {
-    if (!listing) return;
+  const runTest = async (overridePassword: string | null = archivePassword, archivePathOverride?: string) => {
+    const archivePath = archivePathOverride ?? listing?.archivePath;
+    if (!archivePath) return;
     setLastOutcome(null);
     setBannerError(null);
     try {
-      activeArchiveRef.current = listing.archivePath;
+      activeJobRetryRef.current = { kind: "test", archivePath };
       setJobInBackground(false);
       setActiveJobMeta({
         operation: "test",
-        sourcePath: listing.archivePath,
+        sourcePath: archivePath,
         destinationLabel: "CRC & integrity verification",
       });
-      const jobId = await startTest(listing.archivePath, archivePassword);
+      const jobId = await startTest(archivePath, overridePassword);
       setActiveJobId(jobId);
     } catch (err) {
       setActiveJobMeta(null);
@@ -721,6 +781,12 @@ export function App() {
             }
           }
         }
+      } else if (ev.altKey && ev.key === "ArrowLeft" && !inInput) {
+        ev.preventDefault();
+        goBack();
+      } else if (ev.altKey && ev.key === "ArrowRight" && !inInput) {
+        ev.preventDefault();
+        goForward();
       } else if (ev.key === "Backspace" && !inInput) {
         ev.preventDefault();
         goUp();
@@ -742,6 +808,8 @@ export function App() {
     loadPreview,
     openArchive,
     openDiskFolder,
+    goBack,
+    goForward,
   ]);
 
   const cycleTheme = () => {
@@ -782,8 +850,7 @@ export function App() {
           onMinimizeWindow={() => void windowControls.minimize()}
           onCloseWindow={() => void windowControls.close()}
           onOpenFolder={(p) => {
-            const targetDir = p.toLowerCase().endsWith(".zip") ? dirname(p) : p;
-            void openFolderInExplorer(targetDir);
+            void openFolderInExplorer(p);
           }}
           onOpenFullApp={() => {
             setStandaloneMode(false);
@@ -792,20 +859,25 @@ export function App() {
         />
         <PasswordDialog
           open={passwordPromptOpen}
-          archiveName={pendingPasswordTarget ? basename(pendingPasswordTarget.path) : "archive"}
+          archiveName={pendingPasswordTarget ? basename(pendingPasswordTarget.archivePath) : "archive"}
           errorMessage={passwordPromptErr}
           onOpenChange={setPasswordPromptOpen}
           onSubmit={async (pw) => {
             setPasswordPromptOpen(false);
             if (!pendingPasswordTarget) return;
-            const targetArchive = pendingPasswordTarget.path;
-            const action = pendingPasswordTarget.action;
-            if (action === "extract_folder") {
-              void runExtract({ mode: "to_folder" }, true, pw, undefined, targetArchive);
-            } else if (action === "extract_here") {
-              void runExtract({ mode: "here" }, true, pw, undefined, targetArchive);
+            setArchivePassword(pw);
+            if (pendingPasswordTarget.kind === "extract") {
+              void runExtract(
+                pendingPasswordTarget.target,
+                pendingPasswordTarget.overwrite,
+                pw,
+                pendingPasswordTarget.selectedEntries,
+                pendingPasswordTarget.archivePath,
+              );
+            } else if (pendingPasswordTarget.kind === "test") {
+              void runTest(pw, pendingPasswordTarget.archivePath);
             } else {
-              await openArchive(targetArchive, pw);
+              await openArchive(pendingPasswordTarget.archivePath, pw);
             }
           }}
         />
@@ -874,8 +946,12 @@ export function App() {
               }}
               onExtractHere={() => runExtract({ mode: "here" })}
               onExtractToFolder={() => runExtract({ mode: "to_folder" })}
+              onSmartExtract={() => {
+                if (!listing) return;
+                void runExtract(computeSmartExtractTarget(listing), true, archivePassword, []);
+              }}
               onExtractCustom={() => setExtractOpen(true)}
-              onTestArchive={runTest}
+              onTestArchive={() => void runTest()}
               onTogglePreview={() => {
                 if (previewOpen) {
                   setPreviewOpen(false);
@@ -888,7 +964,7 @@ export function App() {
               }}
               onEnterPassword={() => {
                 if (!listing) return;
-                setPendingPasswordTarget({ path: listing.archivePath, action: "open" });
+                setPendingPasswordTarget({ kind: "open", archivePath: listing.archivePath });
                 setPasswordPromptErr(null);
                 setPasswordPromptOpen(true);
               }}
@@ -971,7 +1047,7 @@ export function App() {
                     runExtract({ mode: "to_folder" }, true, archivePassword, [entry.path])
                   }
                   onEnterPassword={() => {
-                    setPendingPasswordTarget({ path: listing.archivePath, action: "open" });
+                    setPendingPasswordTarget({ kind: "open", archivePath: listing.archivePath });
                     setPasswordPromptErr(null);
                     setPasswordPromptOpen(true);
                   }}
@@ -1039,11 +1115,14 @@ export function App() {
         <CreateArchiveDialog
           open={createOpen}
           initialInputs={createInputs}
+          rarExePath={rarExePath}
+          onOpenSettings={() => setSettingsOpen(true)}
           onOpenChange={setCreateOpen}
           onConfirm={async (opts) => {
             setLastOutcome(null);
             setBannerError(null);
             try {
+              activeJobRetryRef.current = null;
               pendingActionRef.current = "open_created";
               setJobInBackground(false);
               setActiveJobMeta({
@@ -1051,7 +1130,7 @@ export function App() {
                 sourcePath: opts.outputPath,
                 destinationLabel: `${opts.inputs.length} item(s) · ${opts.format.toUpperCase()}`,
               });
-              const jobId = await startCreate(opts);
+              const jobId = await startCreate(opts, rarExePath);
               setActiveJobId(jobId);
             } catch (err) {
               pendingActionRef.current = null;
@@ -1073,19 +1152,25 @@ export function App() {
 
         <PasswordDialog
           open={passwordPromptOpen}
-          archiveName={pendingPasswordTarget ? basename(pendingPasswordTarget.path) : "archive"}
+          archiveName={pendingPasswordTarget ? basename(pendingPasswordTarget.archivePath) : "archive"}
           errorMessage={passwordPromptErr}
           onOpenChange={setPasswordPromptOpen}
           onSubmit={async (pw) => {
             setPasswordPromptOpen(false);
             if (!pendingPasswordTarget) return;
-            const targetArchive = pendingPasswordTarget.path;
-            const action = pendingPasswordTarget.action;
-            await openArchive(targetArchive, pw);
-            if (action === "extract_folder") {
-              void runExtract({ mode: "to_folder" }, true, pw, undefined, targetArchive);
-            } else if (action === "extract_here") {
-              void runExtract({ mode: "here" }, true, pw, undefined, targetArchive);
+            setArchivePassword(pw);
+            if (pendingPasswordTarget.kind === "extract") {
+              void runExtract(
+                pendingPasswordTarget.target,
+                pendingPasswordTarget.overwrite,
+                pw,
+                pendingPasswordTarget.selectedEntries,
+                pendingPasswordTarget.archivePath,
+              );
+            } else if (pendingPasswordTarget.kind === "test") {
+              void runTest(pw, pendingPasswordTarget.archivePath);
+            } else {
+              await openArchive(pendingPasswordTarget.archivePath, pw);
             }
           }}
         />
@@ -1097,6 +1182,8 @@ export function App() {
           onThemeChange={setTheme}
           density={density}
           onDensityChange={setDensity}
+          rarExePath={rarExePath}
+          onRarExePathChange={setRarExePath}
           contextMenuStatus={contextMenuStatus}
           onToggleContextMenu={async (enable) => {
             const next = await setContextMenuEnabled(enable);

@@ -243,6 +243,11 @@ export function ArchiveTable({
                             : "single";
                         onSelectRow(e.path, selMode);
                       }}
+                      onContextMenu={() => {
+                        if (!selectedPaths.has(e.path)) {
+                          onSelectRow(e.path, "single");
+                        }
+                      }}
                       onDoubleClick={() => onOpenArchiveEntry(row)}
                       className={cn(
                         "grid h-[var(--rr-h-row)] cursor-default grid-cols-[minmax(220px,1fr)_92px_92px_84px_144px_92px] items-center rounded-[var(--rr-r-8)] px-2 text-[13px] transition-colors duration-[80ms]",
@@ -353,6 +358,11 @@ export function ArchiveTable({
                             ? "toggle"
                             : "single";
                         onSelectRow(item.path, selMode);
+                      }}
+                      onContextMenu={() => {
+                        if (!selectedPaths.has(item.path)) {
+                          onSelectRow(item.path, "single");
+                        }
                       }}
                       onDoubleClick={() => onOpenDiskItem(item)}
                       className={cn(
