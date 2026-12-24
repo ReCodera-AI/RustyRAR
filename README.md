@@ -4,17 +4,20 @@
 
 <p align="center"><b>Fast, memory-safe, multi-threaded desktop archive manager.</b><br>
 Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes, zero background PowerShell.<br>
-<sub>Version <code>v0.3.9</code> · Build <code>26122401</code> · 10 Languages including Arabic (RTL)</sub></p>
+<sub>Version <code>v0.3.9</code> · Build <code>26122402</code> · 10 Languages including Arabic (RTL)</sub></p>
 
 <p align="center">
   <a href="https://github.com/ReCodera-AI/RustyRAR/releases/latest"><img src="https://img.shields.io/github/v/release/ReCodera-AI/RustyRAR?label=version&color=c2410c" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/build-26122401-c2410c" alt="Build 26122401">
+  <img src="https://img.shields.io/badge/build-26122402-c2410c" alt="Build 26122402">
   <a href="https://github.com/ReCodera-AI/RustyRAR/releases"><img src="https://img.shields.io/github/downloads/ReCodera-AI/RustyRAR/total?label=downloads&color=c2410c" alt="Total downloads"></a>
   <a href="https://github.com/ReCodera-AI/RustyRAR/stargazers"><img src="https://img.shields.io/github/stars/ReCodera-AI/RustyRAR?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/Rust-Tauri%20v2-c2410c" alt="Built with Rust and Tauri v2">
   <img src="https://img.shields.io/badge/license-MIT-c2410c" alt="MIT license">
 </p>
+
+> [!NOTE]
+> **Independent Community Fork Notice:** This repository is a personal fork and independent evolution of the original open-source project [**Sujalx77/Rustyrar**](https://github.com/Sujalx77/Rustyrar). We are **not affiliated with, endorsed by, or connected to the original developers** — this edition reflects a personal development and customization from our own perspective of that awesome project.
 
 <p align="center">
   <img src=".github/assets/cover.png" alt="RustyRAR — Fast, memory-safe, multi-threaded desktop archive manager">
@@ -26,18 +29,29 @@ Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes
 
 ## Complete Changelog & Differences vs. Original Upstream (`Sujalx77/Rustyrar`)
 
-Below is the full point-by-point list of every enhancement, upstream core merge, UI/UX redesign, fix, and engineering improvement implemented in this **ReCodera-AI / RustyRAR** edition (`v0.3.9 · Build 26122401`) compared to the original upstream project:
+Below is the full point-by-point list of every enhancement, upstream core merge, UI/UX redesign, fix, and engineering improvement implemented in this **ReCodera-AI / RustyRAR** edition (`v0.3.9 · Build 26122402`) compared to the original upstream project:
+
+### Build `26122402` Additions
+- **WinRAR-style Cascading Windows Explorer Submenu** for files, folders, and archives (per-user `HKCU`, no admin required, cleanly deduplicated via shared `RustyRAR` subkey):
+  - Right-click any file or folder -> **RustyRAR ▸** (`Add to archive…`, `Compress to ZIP`, `Compress to 7-Zip (.7z)`, `Compress to TAR.GZ`).
+  - Right-click any supported archive (`.zip`, `.rar`, `.7z`, `.tar`, `.gz`, `.tgz`, `.zst`, `.zstd`, `.tzst`) -> **RustyRAR ▸** (`Open with RustyRAR`, `Extract Here`, `Extract to Folder`, `Smart Extract`, `Add to archive…`).
+  - Auto-uniquing archive output names (`<name> (2).ext`, etc.) so direct context-menu compression never silently overwrites existing archives.
+- **Full `zh-Hans` & `zh-Hant` UI Localization**: Expanded both Simplified and Traditional Chinese translation dictionaries to achieve full parity across menus, tooltips, dialogs, context menus, Welcome view, and Settings.
+- **macOS Finder Sync Extension (`macos/`)**: Adapted upstream `FinderSync.swift`, `Info.plist`, `FinderSync.entitlements`, and `build-app.sh` for our Tauri v2 workspace with English actions matching our CLI (`--here`, `--to-folder`, `--smart`, `add`, `create --auto-out zip`).
+- **Manual Multi-Platform Release Workflow (`.github/workflows/release.yml`)**: Added `workflow_dispatch` GitHub Actions workflow for building Windows, macOS (`.dmg` with Finder Sync Extension), and Linux (`.tar.gz`) artifacts on demand.
+- **Windows 32-bit (`x86`) & 64-bit (`x64`) Installer Support**: Parameterized `scripts/installer.nsi`, fixed UnRAR `stdcall` (`extern "system"`) callback compatibility for `i686-pc-windows-msvc`, and shipped both `x32` and `x64` NSIS installers alongside the Portable `x64` EXE and `AMD64` bundle.
+- **Added Independent Edition Notice** directly above the README cover banner clarifying our independent relationship to the original `Sujalx77/Rustyrar` project.
 
 ### Architecture, Stability & Zero-Crash Runtime
 - **Kept the Tauri v2 + React desktop UI** from `v0.3.1` instead of switching to the upstream `eframe`/`egui` rewrite introduced in `v0.3.2`, preserving the modern web-grade interface, tables, tooltips, and animations.
 - **Eliminated `WebView2Loader.dll` and `libwinpthread-1.dll` launch crashes** by building with MSVC (`x86_64-pc-windows-msvc`) and statically linking `WebView2LoaderStatic.lib`.
 - **Added multi-stage WebView2 runtime fallback** at startup: bundled `webview2\` next to the executable -> per-user `%LOCALAPPDATA%\Programs\rustyrar-webview2` -> Evergreen system/user WebView2 Runtime -> Microsoft Edge browser binaries.
-- **Replaced background `powershell.exe` updater calls** with native Windows **WinHTTP (`winhttp.dll`)** HTTPS requests and direct installer launch (zero PowerShell popups or subprocess overhead), including the custom Build ID (`Build 26122401`) in the WinHTTP `User-Agent`.
+- **Replaced background `powershell.exe` updater calls** with native Windows **WinHTTP (`winhttp.dll`)** HTTPS requests and direct installer launch (zero PowerShell popups or subprocess overhead), including the custom Build ID (`Build 26122402`) in the WinHTTP `User-Agent`.
 - **Added Windows startup panic hook and crash logging** writing detailed backtraces to `%LOCALAPPDATA%\RustyRAR\crash.log` with clear native message dialogs on startup errors.
 - **Added optional external `Rar.exe` integration** allowing `.rar` archive creation (including password encryption) via a user-configured or auto-detected WinRAR `Rar.exe`, without bundling proprietary binaries.
 
 ### Upstream Core Merges (`v0.3.2` – `v0.3.9`)
-- **Synced version numbering to `v0.3.9`** across Cargo workspace, `desktop/package.json`, `tauri.conf.json`, and documentation, alongside a dedicated **Build ID (`26122401`)**.
+- **Synced version numbering to `v0.3.9`** across Cargo workspace, `desktop/package.json`, `tauri.conf.json`, and documentation, alongside a dedicated **Build ID (`26122402`)**.
 - **Ported upstream `v0.3.7` core fixes**: cooperative cancel responsiveness, 7-Zip progress tracking and timestamps, RAR DOS date/time decoding, and BandiZip-style **Smart Extract** logic.
 - **Merged upstream `v0.3.9` performance upgrades**: streaming RAR extraction (`unrar_sys = "0.5"` with `stream_callback`) and per-worker ZIP handle reuse (`map_init` in `zip_fmt.rs`).
 - **Expanded Windows Explorer integration** with a unified per-user (`HKCU`, no admin required) **RustyRAR** right-click submenu (`Open with RustyRAR`, `Extract Here`, `Extract to Folder`), **Compress with RustyRAR**, legacy flat-entry cleanup, and native **Open with…** registration.
@@ -45,13 +59,13 @@ Below is the full point-by-point list of every enhancement, upstream core merge,
 
 ### UI/UX Redesign, Title Bar, Toolbar & Dialogs
 - **Set Dark Theme as the default** on startup, alongside **Light (Classic)** and **Soft Gray** themes.
-- **Redesigned the Title Bar** with a subtle elevated gradient, a larger frameless brand logo (`26px`) with `v0.3.9` pill (tooltip showing `Build 26122401`), explorer navigation arrows, and centered `Filter entries` (`Ctrl+F`) search box.
+- **Redesigned the Title Bar** with a subtle elevated gradient, a larger frameless brand logo (`26px`) with `v0.3.9` pill (tooltip showing `Build 26122402`), explorer navigation arrows, and centered `Filter entries` (`Ctrl+F`) search box.
 - **Removed duplicate Settings gear from the Title Bar** and replaced it with a **Language switcher (`Globe`)** icon plus a **Hard Refresh (`RefreshCw`, `Alt+Shift+R`)** icon alongside the **Theme** toggle.
 - **Upgraded Window Controls** (`Minimize`, `Maximize`/`Restore`, `Close`) with crisp custom SVG icons, tooltips, and theme-adaptive red hover styling on `Close`.
 - **Unified Top Menu Bar (`Menu`)** combining upstream commands and desktop tools: `File`, `Commands`, `Edit`, `Tools`, `View`, `Options` (including `Language:` submenu), and `Help`.
 - **Added Split Icon-Only Quick Action Bar** (`h-11`, `20–21px` icons, no duplicate `Find` icon): Left group (`Add`, `Open` | `Extract To`, `Smart Extract`, `Test`), Right group (`Info`, `Settings`), each with rich themed tooltips.
 - **Built Branded Welcome Screen** featuring a larger frameless `108px` logo with soft drop shadow, quick action cards (`Open Archive`, `Create Archive`, `Browse Downloads`), drag-and-drop zone, Recent Archives card, and capability badges.
-- **Added new dialogs**: `About RustyRAR` (with `Build 26122401`), `Archive Information`, and `Keyboard Shortcuts` (including `Hard Refresh` -> `Alt+Shift+R`).
+- **Added new dialogs**: `About RustyRAR` (with `Build 26122402`), `Archive Information`, and `Keyboard Shortcuts` (including `Hard Refresh` -> `Alt+Shift+R`).
 - **Polished all modal dialogs**: vertically centered button labels (`leading-none`), `backdrop-blur-[2px]`, theme-adaptive red hover on dialog `X` close buttons, and properly centered `Close` button in `AboutDialog`.
 
 ### Multi-Language Support (10 Languages + Arabic RTL)
