@@ -1,14 +1,21 @@
 import React from "react";
+import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
   Check,
+  Contrast,
   FolderOpen,
   FolderOutput,
   Info,
+  Maximize2,
+  Minus,
+  PanelLeft,
   Plus,
+  RefreshCw,
   Settings,
   Zap,
 } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/primitives";
+import { windowControls } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { tr, type LanguageCode } from "@/lib/i18n";
 
@@ -17,6 +24,7 @@ interface QuickActionBarProps {
   hasOpenArchive: boolean;
   busy: boolean;
   hasUpdate: boolean;
+  sidebarCollapsed: boolean;
   onAdd: () => void;
   onOpen: () => void;
   onExtractTo: () => void;
@@ -24,6 +32,10 @@ interface QuickActionBarProps {
   onTest: () => void;
   onInfo: () => void;
   onSettings: () => void;
+  onHardRefresh: () => void;
+  onCycleTheme: () => void;
+  onToggleSidebar: () => void;
+  onOpenAbout: () => void;
 }
 
 export function QuickActionBar({
@@ -31,6 +43,7 @@ export function QuickActionBar({
   hasOpenArchive,
   busy,
   hasUpdate,
+  sidebarCollapsed,
   onAdd,
   onOpen,
   onExtractTo,
@@ -38,13 +51,21 @@ export function QuickActionBar({
   onTest,
   onInfo,
   onSettings,
+  onHardRefresh,
+  onCycleTheme,
+  onToggleSidebar,
+  onOpenAbout,
 }: QuickActionBarProps) {
+  const t = (key: string) => tr(language, key);
+
   return (
-    <div
-      role="toolbar"
-      aria-label="Quick actions"
-      className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--rr-line)] bg-[var(--rr-frame)] px-3.5 select-none"
-    >
+    <ContextMenu.Root>
+      <ContextMenu.Trigger asChild>
+        <div
+          role="toolbar"
+          aria-label="Quick actions"
+          className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--rr-line)] bg-[var(--rr-frame)] px-3.5 select-none"
+        >
       {/* Left/Start Group: Add, Open | Extract To, Smart Extract, Test */}
       <div className="flex items-center gap-1.5">
         <ActionIconButton
@@ -133,7 +154,81 @@ export function QuickActionBar({
           onClick={onSettings}
         />
       </div>
-    </div>
+        </div>
+      </ContextMenu.Trigger>
+
+      <ContextMenu.Portal>
+        <ContextMenu.Content className="z-50 min-w-[220px] rounded-[var(--rr-r-12)] border border-[var(--rr-line-strong)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)] outline-none">
+          <BarCtxItem
+            icon={<RefreshCw className="size-3.5" />}
+            label={t("Hard Refresh")}
+            shortcut="Alt+Shift+R"
+            onSelect={onHardRefresh}
+          />
+          <BarCtxItem
+            icon={<Contrast className="size-3.5" />}
+            label={t("Switch Theme")}
+            onSelect={onCycleTheme}
+          />
+          <BarCtxItem
+            icon={<PanelLeft className="size-3.5" />}
+            label={t(sidebarCollapsed ? "Show Sidebar" : "Hide Sidebar")}
+            shortcut="Ctrl+B"
+            onSelect={onToggleSidebar}
+          />
+          <ContextMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+          <BarCtxItem
+            icon={<Minus className="size-3.5" />}
+            label={t("Minimize")}
+            onSelect={() => void windowControls.minimize()}
+          />
+          <BarCtxItem
+            icon={<Maximize2 className="size-3.5" />}
+            label={t("Maximize")}
+            onSelect={() => void windowControls.toggleMaximize()}
+          />
+          <ContextMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+          <BarCtxItem
+            icon={<Settings className="size-3.5" />}
+            label={t("Settings…")}
+            shortcut="Ctrl+,"
+            onSelect={onSettings}
+          />
+          <BarCtxItem
+            icon={<Info className="size-3.5" />}
+            label={t("About RustyRAR")}
+            onSelect={onOpenAbout}
+          />
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
+}
+
+function BarCtxItem({
+  icon,
+  label,
+  shortcut,
+  onSelect,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  shortcut?: string;
+  onSelect: () => void;
+}) {
+  return (
+    <ContextMenu.Item
+      onSelect={onSelect}
+      className="flex h-[30px] cursor-pointer items-center justify-between gap-4 rounded-[var(--rr-r-8)] px-2.5 text-[13px] outline-none select-none data-[highlighted]:bg-[var(--rr-wash)]"
+    >
+      <span className="flex items-center gap-2.5">
+        <span className="text-[var(--rr-text-muted)]">{icon}</span>
+        <span>{label}</span>
+      </span>
+      {shortcut ? (
+        <span className="font-mono text-[11px] text-[var(--rr-text-subtle)]">{shortcut}</span>
+      ) : null}
+    </ContextMenu.Item>
   );
 }
 

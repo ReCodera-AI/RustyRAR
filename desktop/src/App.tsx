@@ -26,6 +26,7 @@ import {
   cancelJob,
   checkForUpdate,
   detectRarExe,
+  filterExistingPaths,
   getAppVersion,
   getContextMenuStatus,
   getQuickPlaces,
@@ -228,6 +229,57 @@ export function App() {
     });
   }, []);
 
+  const removeRecentArchive = useCallback((path: string) => {
+    setRecentArchives((prev) => {
+      const next = prev.filter((p) => p !== path);
+      if (next.length === 0) localStorage.removeItem(RECENT_STORAGE_KEY);
+      else localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const clearRecentArchives = useCallback(() => {
+    setRecentArchives([]);
+    localStorage.removeItem(RECENT_STORAGE_KEY);
+  }, []);
+
+  const handleHardRefresh = useCallback(async () => {
+    setBannerError(null);
+    setSearchQuery("");
+    setSelectedPaths(new Set());
+    try {
+      const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+      if (raw) {
+        const stored = JSON.parse(raw) as string[];
+        const valid = await filterExistingPaths(stored);
+        if (valid.length === 0) localStorage.removeItem(RECENT_STORAGE_KEY);
+        else localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(valid));
+      }
+    } catch {
+      // Ignore storage parsing errors during reload
+    }
+    window.location.reload();
+  }, []);
+
+  // Suppress default WebView2 browser context menu outside editable inputs
+  useEffect(() => {
+    const onContextMenu = (ev: MouseEvent) => {
+      const el = ev.target as HTMLElement | null;
+      if (
+        el &&
+        (el.tagName === "INPUT" ||
+          el.tagName === "TEXTAREA" ||
+          el.isContentEditable ||
+          Boolean(el.closest("[contenteditable='true']")))
+      ) {
+        return;
+      }
+      ev.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
+
   const pushHistory = useCallback((frame: HistoryFrame) => {
     const idx = historyIndexRef.current;
     setHistory((prev) => [...prev.slice(0, idx + 1), frame]);
@@ -386,6 +438,24 @@ export function App() {
         setAppVersion(ver);
         if (detectedRar && !localStorage.getItem(RAR_EXE_STORAGE_KEY)) {
           setRarExePath(detectedRar);
+        }
+
+        // Auto-prune missing/deleted recent archive paths (e.g., ghost entries)
+        try {
+          const rawRecent = localStorage.getItem(RECENT_STORAGE_KEY);
+          if (rawRecent) {
+            const parsed = JSON.parse(rawRecent) as string[];
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              const existing = await filterExistingPaths(parsed);
+              if (!disposed && existing.length !== parsed.length) {
+                setRecentArchives(existing);
+                if (existing.length === 0) localStorage.removeItem(RECENT_STORAGE_KEY);
+                else localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(existing));
+              }
+            }
+          }
+        } catch {
+          // Ignore malformed storage
         }
 
         // Silent background update check (fails quietly when offline)
@@ -789,6 +859,9 @@ export function App() {
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "n") {
         ev.preventDefault();
         handleOpenCreateDialog();
+      } else if (ev.altKey && ev.shiftKey && ev.key.toLowerCase() === "r") {
+        ev.preventDefault();
+        void handleHardRefresh();
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "b") {
         ev.preventDefault();
         setSidebarCollapsed((c) => !c);
@@ -884,6 +957,7 @@ export function App() {
     goBack,
     goForward,
     handleOpenCreateDialog,
+    handleHardRefresh,
     copySelectedPaths,
     selectedPaths,
   ]);
@@ -980,11 +1054,17 @@ export function App() {
           searchInputRef={searchInputRef}
           theme={theme}
           onCycleTheme={cycleTheme}
+          onHardRefresh={() => void handleHardRefresh()}
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenAbout={() => setAboutOpen(true)}
           menuProps={{
             language,
             onLanguageChange: setLanguage,
             hasOpenArchive: Boolean(listing),
             hasSelection: selectedPaths.size > 0,
+            hasRecentArchives: recentArchives.length > 0,
             canBack: historyIndex > 0,
             canForward: historyIndex < history.length - 1,
             canUp,
@@ -1009,6 +1089,8 @@ export function App() {
             onTestArchive: () => void runTest(),
             onCloseArchive: goHome,
             onClearView: goHome,
+            onClearRecentArchives: clearRecentArchives,
+            onHardRefresh: () => void handleHardRefresh(),
             onOpenArchiveInfo: () => {
               if (listing) setArchiveInfoOpen(true);
               else setAboutOpen(true);
@@ -1061,6 +1143,7 @@ export function App() {
           hasOpenArchive={Boolean(listing)}
           busy={activeJobId !== null}
           hasUpdate={Boolean(updateInfo?.updateAvailable)}
+          sidebarCollapsed={sidebarCollapsed}
           onAdd={handleOpenCreateDialog}
           onOpen={() => {
             void pickArchiveToOpen().then((p) => {
@@ -1078,6 +1161,10 @@ export function App() {
             else setAboutOpen(true);
           }}
           onSettings={() => setSettingsOpen(true)}
+          onHardRefresh={() => void handleHardRefresh()}
+          onCycleTheme={cycleTheme}
+          onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
+          onOpenAbout={() => setAboutOpen(true)}
         />
 
         <div className="flex min-h-0 flex-1">
@@ -1092,6 +1179,16 @@ export function App() {
             onGoHome={goHome}
             onOpenDiskPlace={(p) => openDiskFolder(p)}
             onOpenArchive={(p) => openArchive(p)}
+            onRemoveRecentArchive={removeRecentArchive}
+            onClearRecentArchives={clearRecentArchives}
+            onShowInExplorer={(p) => void openFolderInExplorer(p)}
+            onOpenArchiveDialog={() => {
+              void pickArchiveToOpen().then((p) => {
+                if (p) void openArchive(p);
+              });
+            }}
+            onCreateArchiveDialog={handleOpenCreateDialog}
+            onHardRefresh={() => void handleHardRefresh()}
             entryFilter={entryFilter}
             onChangeFilter={setEntryFilter}
             hasOpenArchive={Boolean(listing)}
@@ -1183,10 +1280,17 @@ export function App() {
                     setCreateOpen(true);
                   }}
                   onOpenRecentArchive={(p) => void openArchive(p)}
+                  onRemoveRecentArchive={removeRecentArchive}
+                  onClearRecentArchives={clearRecentArchives}
+                  onShowInExplorer={(p) => void openFolderInExplorer(p)}
                   onOpenDiskPlace={(p) => void openDiskFolder(p)}
+                  onHardRefresh={() => void handleHardRefresh()}
+                  onOpenShortcuts={() => setShortcutsOpen(true)}
+                  onOpenSettings={() => setSettingsOpen(true)}
                 />
               ) : (
                 <ArchiveTable
+                language={language}
                 mode={listing ? "archive" : diskPath ? "disk" : "empty"}
                 archiveRows={visibleArchiveRows}
                 diskItems={visibleDiskItems}
@@ -1222,6 +1326,10 @@ export function App() {
                 }}
                 onExtractSelectedToFolder={() => runExtract({ mode: "to_folder" })}
                 onExtractSelectedHere={() => runExtract({ mode: "here" })}
+                onSmartExtract={() => {
+                  if (!listing) return;
+                  void runExtract(computeSmartExtractTarget(listing), true, archivePassword, []);
+                }}
                 onPreviewEntry={loadPreview}
                 onDragOutEntries={handleDragOutEntries}
                 onCreateFromDiskSelection={() => {
@@ -1233,6 +1341,8 @@ export function App() {
                   setCreateInputs([]);
                   setCreateOpen(true);
                 }}
+                onHardRefresh={() => void handleHardRefresh()}
+                onOpenSettings={() => setSettingsOpen(true)}
                 isSearchActive={searchQuery.trim().length > 0 || entryFilter !== "all"}
                 dropHover={dropHover}
               />

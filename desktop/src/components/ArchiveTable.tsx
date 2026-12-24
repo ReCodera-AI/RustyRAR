@@ -11,12 +11,16 @@ import {
   Copy,
   Eye,
   PackagePlus,
+  RefreshCw,
+  Settings,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/ui/primitives";
 import { FileTypeIcon } from "@/components/FileIcons";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatRatio } from "@/lib/format";
+import { tr, type LanguageCode } from "@/lib/i18n";
 import type { ArchiveEntry, DiskItem } from "@/types/archive";
 
 export type SortField = "name" | "size" | "packed" | "ratio" | "modified";
@@ -28,6 +32,7 @@ export interface DisplayArchiveRow {
 }
 
 interface ArchiveTableProps {
+  language: LanguageCode;
   mode: "archive" | "disk" | "empty";
   archiveRows: DisplayArchiveRow[];
   diskItems: DiskItem[];
@@ -41,16 +46,20 @@ interface ArchiveTableProps {
   onOpenDiskItem: (item: DiskItem) => void;
   onExtractSelectedToFolder: () => void;
   onExtractSelectedHere: () => void;
+  onSmartExtract: () => void;
   onPreviewEntry: (entry: ArchiveEntry) => void;
   onDragOutEntries: (paths: string[]) => void;
   onCreateFromDiskSelection: () => void;
   onOpenArchiveDialog: () => void;
   onOpenCreateDialog: () => void;
+  onHardRefresh: () => void;
+  onOpenSettings: () => void;
   isSearchActive: boolean;
   dropHover: boolean;
 }
 
 export function ArchiveTable({
+  language,
   mode,
   archiveRows,
   diskItems,
@@ -64,14 +73,18 @@ export function ArchiveTable({
   onOpenDiskItem,
   onExtractSelectedToFolder,
   onExtractSelectedHere,
+  onSmartExtract,
   onPreviewEntry,
   onDragOutEntries,
   onCreateFromDiskSelection,
   onOpenArchiveDialog,
   onOpenCreateDialog,
+  onHardRefresh,
+  onOpenSettings,
   isSearchActive,
   dropHover,
 }: ArchiveTableProps) {
+  const t = (key: string) => tr(language, key);
   const sortedArchiveRows = useMemo(() => {
     const copy = [...archiveRows];
     copy.sort((a, b) => {
@@ -192,7 +205,9 @@ export function ArchiveTable({
       </div>
 
       {/* Scrollable File Rows */}
-      <div role="listbox" aria-label="Explorer items" className="min-h-0 flex-1 overflow-y-auto px-3 py-1">
+      <ContextMenu.Root>
+        <ContextMenu.Trigger asChild>
+          <div role="listbox" aria-label="Explorer items" className="min-h-0 flex-1 overflow-y-auto px-3 py-1">
         {mode === "archive" && sortedArchiveRows.length === 0 ? (
           <Empty
             icon={<FolderArchive />}
@@ -243,7 +258,8 @@ export function ArchiveTable({
                             : "single";
                         onSelectRow(e.path, selMode);
                       }}
-                      onContextMenu={() => {
+                      onContextMenu={(ev) => {
+                        ev.stopPropagation();
                         if (!selectedPaths.has(e.path)) {
                           onSelectRow(e.path, "single");
                         }
@@ -307,23 +323,28 @@ export function ArchiveTable({
                   </ContextMenu.Trigger>
 
                   <ContextMenu.Portal>
-                    <ContextMenu.Content className="min-w-[220px] rounded-[var(--rr-r-12)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)]">
+                    <ContextMenu.Content className="z-50 min-w-[220px] rounded-[var(--rr-r-12)] border border-[var(--rr-line-strong)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)] outline-none">
                       <ContextMenu.Group>
                         <CtxItem
                           icon={<Eye className="size-4" />}
-                          label={e.isDir ? "Open folder" : "Preview"}
+                          label={e.isDir ? t("Open folder") : t("Preview")}
                           onSelect={() =>
                             e.isDir ? onOpenArchiveEntry(row) : onPreviewEntry(e)
                           }
                         />
                         <CtxItem
+                          icon={<Zap className="size-4" />}
+                          label={t("Smart Extract")}
+                          onSelect={onSmartExtract}
+                        />
+                        <CtxItem
                           icon={<FolderOutput className="size-4" />}
-                          label="Extract to folder"
+                          label={t("Extract to folder")}
                           onSelect={onExtractSelectedToFolder}
                         />
                         <CtxItem
                           icon={<HardDriveDownload className="size-4" />}
-                          label="Extract here"
+                          label={t("Extract here")}
                           onSelect={onExtractSelectedHere}
                         />
                       </ContextMenu.Group>
@@ -331,7 +352,7 @@ export function ArchiveTable({
                       <ContextMenu.Group>
                         <CtxItem
                           icon={<Copy className="size-4" />}
-                          label="Copy archive path"
+                          label={t("Copy archive path")}
                           onSelect={() => navigator.clipboard?.writeText(e.path)}
                         />
                       </ContextMenu.Group>
@@ -359,7 +380,8 @@ export function ArchiveTable({
                             : "single";
                         onSelectRow(item.path, selMode);
                       }}
-                      onContextMenu={() => {
+                      onContextMenu={(ev) => {
+                        ev.stopPropagation();
                         if (!selectedPaths.has(item.path)) {
                           onSelectRow(item.path, "single");
                         }
@@ -401,16 +423,16 @@ export function ArchiveTable({
                   </ContextMenu.Trigger>
 
                   <ContextMenu.Portal>
-                    <ContextMenu.Content className="min-w-[220px] rounded-[var(--rr-r-12)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)]">
+                    <ContextMenu.Content className="z-50 min-w-[220px] rounded-[var(--rr-r-12)] border border-[var(--rr-line-strong)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)] outline-none">
                       <ContextMenu.Group>
                         <CtxItem
                           icon={<FolderOpen className="size-4" />}
-                          label={item.isArchive ? "Open archive" : item.isDir ? "Open folder" : "Select"}
+                          label={item.isArchive ? t("Open archive") : item.isDir ? t("Open folder") : t("Select")}
                           onSelect={() => onOpenDiskItem(item)}
                         />
                         <CtxItem
                           icon={<PackagePlus className="size-4" />}
-                          label="Compress with RustyRAR…"
+                          label={t("Compress with RustyRAR…")}
                           onSelect={onCreateFromDiskSelection}
                         />
                       </ContextMenu.Group>
@@ -418,7 +440,7 @@ export function ArchiveTable({
                       <ContextMenu.Group>
                         <CtxItem
                           icon={<Copy className="size-4" />}
-                          label="Copy path"
+                          label={t("Copy Path")}
                           onSelect={() => navigator.clipboard?.writeText(item.path)}
                         />
                       </ContextMenu.Group>
@@ -427,7 +449,35 @@ export function ArchiveTable({
                 </ContextMenu.Root>
               );
             })}
-      </div>
+          </div>
+        </ContextMenu.Trigger>
+
+        <ContextMenu.Portal>
+          <ContextMenu.Content className="z-50 min-w-[220px] rounded-[var(--rr-r-12)] border border-[var(--rr-line-strong)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)] outline-none">
+            <CtxItem
+              icon={<FolderOpen className="size-4" />}
+              label={t("Open Archive…")}
+              onSelect={onOpenArchiveDialog}
+            />
+            <CtxItem
+              icon={<PackagePlus className="size-4" />}
+              label={t("Create Archive…")}
+              onSelect={onOpenCreateDialog}
+            />
+            <ContextMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+            <CtxItem
+              icon={<RefreshCw className="size-4" />}
+              label={t("Hard Refresh")}
+              onSelect={onHardRefresh}
+            />
+            <CtxItem
+              icon={<Settings className="size-4" />}
+              label={t("Settings…")}
+              onSelect={onOpenSettings}
+            />
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
 
       {dropHover ? <DropOverlay message="Drop files to compress, or drop an archive to open" /> : null}
     </div>

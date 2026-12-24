@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -8,8 +9,15 @@ import {
   Check,
   Contrast,
   Globe,
+  Info,
+  Maximize2,
+  Minimize2,
+  Minus,
   Moon,
+  PanelLeft,
+  RefreshCw,
   Search,
+  Settings,
   Sun,
   X,
 } from "lucide-react";
@@ -37,6 +45,11 @@ interface TitleBarProps {
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   theme: ThemeMode;
   onCycleTheme: () => void;
+  onHardRefresh: () => void;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
+  onOpenSettings: () => void;
+  onOpenAbout: () => void;
   menuProps: AppMenuProps;
 }
 
@@ -56,6 +69,11 @@ export function TitleBar({
   searchInputRef,
   theme,
   onCycleTheme,
+  onHardRefresh,
+  sidebarCollapsed,
+  onToggleSidebar,
+  onOpenSettings,
+  onOpenAbout,
   menuProps,
 }: TitleBarProps) {
   const [isMaximized, setIsMaximized] = useState(false);
@@ -84,20 +102,24 @@ export function TitleBar({
         ? tr(language, "Theme: Dark")
         : tr(language, "Theme: Soft Gray");
 
+  const t = (key: string) => tr(language, key);
+
   return (
-    <header
-      data-tauri-drag-region
-      onDoubleClick={(e) => {
-        if ((e.target as HTMLElement).closest("button, input")) return;
-        void windowControls.toggleMaximize();
-      }}
-      style={{
-        background: "var(--rr-titlebar-bg)",
-        borderBottom: "1px solid var(--rr-titlebar-border)",
-        boxShadow: "var(--rr-titlebar-shadow)",
-      }}
-      className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-3 px-2.5 select-none"
-    >
+    <ContextMenu.Root>
+      <ContextMenu.Trigger asChild>
+        <header
+          data-tauri-drag-region
+          onDoubleClick={(e) => {
+            if ((e.target as HTMLElement).closest("button, input")) return;
+            void windowControls.toggleMaximize();
+          }}
+          style={{
+            background: "var(--rr-titlebar-bg)",
+            borderBottom: "1px solid var(--rr-titlebar-border)",
+            boxShadow: "var(--rr-titlebar-shadow)",
+          }}
+          className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-3 px-2.5 select-none"
+        >
       {/* Start: Frameless Prominent Brand Identity + Menu Button + Explorer Navigation */}
       <div className="flex items-center gap-2" data-tauri-drag-region>
         <SimpleTooltip
@@ -175,6 +197,7 @@ export function TitleBar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
+            onContextMenu={(e) => e.stopPropagation()}
             placeholder={tr(language, "Filter entries")}
             aria-label={tr(language, "Filter entries")}
             className="h-full w-full rounded-[var(--rr-r-8)] bg-transparent ps-8 pe-14 text-[13px] text-foreground placeholder:text-[var(--rr-text-subtle)]"
@@ -196,8 +219,23 @@ export function TitleBar({
         </div>
       </div>
 
-      {/* End: Theme toggle, Language dropdown (replaces duplicate Settings), Modern Window Controls */}
+      {/* End: Hard Refresh, Theme toggle, Language dropdown, Modern Window Controls */}
       <div className="flex items-center gap-0.5">
+        <SimpleTooltip
+          content={t("Hard Refresh")}
+          description={t("Reload interface and refresh state")}
+          shortcut="Alt+Shift+R"
+        >
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onHardRefresh}
+            aria-label={t("Hard Refresh")}
+          >
+            <RefreshCw className="size-[15px]" />
+          </Button>
+        </SimpleTooltip>
+
         <SimpleTooltip content={themeLabel}>
           <Button
             variant="ghost"
@@ -341,6 +379,80 @@ export function TitleBar({
           </SimpleTooltip>
         </div>
       </div>
-    </header>
+        </header>
+      </ContextMenu.Trigger>
+
+      <ContextMenu.Portal>
+        <ContextMenu.Content className="z-50 min-w-[220px] rounded-[var(--rr-r-12)] border border-[var(--rr-line-strong)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)] outline-none">
+          <TitleCtxItem
+            icon={<RefreshCw className="size-3.5" />}
+            label={t("Hard Refresh")}
+            shortcut="Alt+Shift+R"
+            onSelect={onHardRefresh}
+          />
+          <TitleCtxItem
+            icon={theme === "light" ? <Sun className="size-3.5" /> : theme === "dark" ? <Moon className="size-3.5" /> : <Contrast className="size-3.5" />}
+            label={t("Switch Theme")}
+            onSelect={onCycleTheme}
+          />
+          <TitleCtxItem
+            icon={<PanelLeft className="size-3.5" />}
+            label={t(sidebarCollapsed ? "Show Sidebar" : "Hide Sidebar")}
+            shortcut="Ctrl+B"
+            onSelect={onToggleSidebar}
+          />
+          <ContextMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+          <TitleCtxItem
+            icon={<Minus className="size-3.5" />}
+            label={t("Minimize")}
+            onSelect={() => void windowControls.minimize()}
+          />
+          <TitleCtxItem
+            icon={isMaximized ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            label={t(isMaximized ? "Restore" : "Maximize")}
+            onSelect={() => void windowControls.toggleMaximize()}
+          />
+          <ContextMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+          <TitleCtxItem
+            icon={<Settings className="size-3.5" />}
+            label={t("Settings…")}
+            shortcut="Ctrl+,"
+            onSelect={onOpenSettings}
+          />
+          <TitleCtxItem
+            icon={<Info className="size-3.5" />}
+            label={t("About RustyRAR")}
+            onSelect={onOpenAbout}
+          />
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
+}
+
+function TitleCtxItem({
+  icon,
+  label,
+  shortcut,
+  onSelect,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  shortcut?: string;
+  onSelect: () => void;
+}) {
+  return (
+    <ContextMenu.Item
+      onSelect={onSelect}
+      className="flex h-[30px] cursor-pointer items-center justify-between gap-4 rounded-[var(--rr-r-8)] px-2.5 text-[13px] outline-none select-none data-[highlighted]:bg-[var(--rr-wash)]"
+    >
+      <span className="flex items-center gap-2.5">
+        <span className="text-[var(--rr-text-muted)]">{icon}</span>
+        <span>{label}</span>
+      </span>
+      {shortcut ? (
+        <span className="font-mono text-[11px] text-[var(--rr-text-subtle)]">{shortcut}</span>
+      ) : null}
+    </ContextMenu.Item>
   );
 }

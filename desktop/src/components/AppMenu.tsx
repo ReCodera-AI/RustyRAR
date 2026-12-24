@@ -33,6 +33,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Terminal,
+  Trash2,
   Wrench,
   X,
 } from "lucide-react";
@@ -45,6 +46,7 @@ export interface AppMenuProps {
   onLanguageChange: (lang: LanguageCode) => void;
   hasOpenArchive: boolean;
   hasSelection: boolean;
+  hasRecentArchives: boolean;
   canBack: boolean;
   canForward: boolean;
   canUp: boolean;
@@ -62,6 +64,8 @@ export interface AppMenuProps {
   onTestArchive: () => void;
   onCloseArchive: () => void;
   onClearView: () => void;
+  onClearRecentArchives: () => void;
+  onHardRefresh: () => void;
   onOpenArchiveInfo: () => void;
   onOpenSettings: () => void;
   onExit: () => void;
@@ -192,6 +196,8 @@ export function AppMenu(props: AppMenuProps) {
             <DropdownMenu.Portal>
               <DropdownMenu.SubContent sideOffset={6} alignOffset={-4} className={CONTENT_CLS}>
                 <MenuItem icon={<Eraser className="size-3.5" />} label={t("Clear Current View")} onSelect={props.onClearView} />
+                <MenuItem icon={<Trash2 className="size-3.5" />} label={t("Clear Recent Archives")} disabled={!props.hasRecentArchives} onSelect={props.onClearRecentArchives} />
+                <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
                 <MenuItem icon={<Search className="size-3.5" />} label={t("Find / Filter Entries")} shortcut="Ctrl+F" onSelect={props.onFocusSearch} />
                 <MenuItem icon={<Info className="size-3.5" />} label={t("Archive Info…")} disabled={!props.hasOpenArchive} onSelect={props.onOpenArchiveInfo} />
                 <MenuItem icon={<Eye className="size-3.5" />} label={t("Quick Look Preview")} shortcut="Space" disabled={!props.hasOpenArchive} onSelect={props.onTogglePreview} />
@@ -241,6 +247,8 @@ export function AppMenu(props: AppMenuProps) {
                 <MenuItem icon={<ArrowLeft className="size-3.5 rtl:rotate-180" />} label={t("Back")} shortcut="Alt+Left" disabled={!props.canBack} onSelect={props.onBack} />
                 <MenuItem icon={<ArrowRight className="size-3.5 rtl:rotate-180" />} label={t("Forward")} shortcut="Alt+Right" disabled={!props.canForward} onSelect={props.onForward} />
                 <MenuItem icon={<ArrowUp className="size-3.5" />} label={t("Up One Folder")} shortcut="Backspace" disabled={!props.canUp} onSelect={props.onUp} />
+                <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+                <MenuItem icon={<RefreshCw className="size-3.5" />} label={t("Hard Refresh")} shortcut="Alt+Shift+R" onSelect={props.onHardRefresh} />
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>

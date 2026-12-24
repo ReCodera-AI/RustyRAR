@@ -911,6 +911,7 @@ const SHORTCUT_ITEMS = [
   ["Copy Selected Path", "Ctrl+C"],
   ["Toggle Sidebar", "Ctrl+B"],
   ["Toggle Quick Look Preview", "Space"],
+  ["Hard Refresh", "Alt+Shift+R"],
   ["Open Settings", "Ctrl+,"],
   ["Back / Forward", "Alt+Left / Alt+Right"],
   ["Up One Folder", "Backspace"],

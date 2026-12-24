@@ -1,16 +1,24 @@
 import React from "react";
+import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
   Archive,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Download,
   FileText,
   Folder,
+  FolderOpen,
   Home,
   Lock,
   Monitor,
   Layers,
+  PackagePlus,
+  PanelLeft,
+  RefreshCw,
   Sparkles,
+  Trash2,
+  X,
 } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -31,6 +39,12 @@ interface SidebarProps {
   onGoHome: () => void;
   onOpenDiskPlace: (path: string) => void;
   onOpenArchive: (path: string) => void;
+  onRemoveRecentArchive: (path: string) => void;
+  onClearRecentArchives: () => void;
+  onShowInExplorer: (path: string) => void;
+  onOpenArchiveDialog: () => void;
+  onCreateArchiveDialog: () => void;
+  onHardRefresh: () => void;
   entryFilter: EntryFilterKind;
   onChangeFilter: (filter: EntryFilterKind) => void;
   hasOpenArchive: boolean;
@@ -47,10 +61,17 @@ export function Sidebar({
   onGoHome,
   onOpenDiskPlace,
   onOpenArchive,
+  onRemoveRecentArchive,
+  onClearRecentArchives,
+  onShowInExplorer,
+  onOpenArchiveDialog,
+  onCreateArchiveDialog,
+  onHardRefresh,
   entryFilter,
   onChangeFilter,
   hasOpenArchive,
 }: SidebarProps) {
+  const t = (key: string) => tr(language, key);
   const placeIcon = (id: string) => {
     switch (id) {
       case "home":
@@ -65,13 +86,15 @@ export function Sidebar({
   };
 
   return (
-    <aside
-      aria-label="Sidebar navigation"
-      className={cn(
-        "flex shrink-0 flex-col justify-between overflow-hidden px-1.5 pb-2",
-        collapsed ? "w-[52px]" : "w-[248px]",
-      )}
-    >
+    <ContextMenu.Root>
+      <ContextMenu.Trigger asChild>
+        <aside
+          aria-label="Sidebar navigation"
+          className={cn(
+            "flex shrink-0 flex-col justify-between overflow-hidden px-1.5 pb-2",
+            collapsed ? "w-[52px]" : "w-[248px]",
+          )}
+        >
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
         {/* Collapse toggle header */}
         <div className="flex items-center justify-between px-2 pt-1">
@@ -174,27 +197,162 @@ export function Sidebar({
           <div className="flex flex-col gap-1">
             <div className="mx-2 my-1 h-px bg-[var(--rr-line)]" />
             {!collapsed ? (
-              <span className="px-2 text-[12px] font-semibold text-[var(--rr-text-muted)]">
-                {tr(language, "Recent archives")}
-              </span>
+              <div className="flex items-center justify-between px-2">
+                <span className="text-[12px] font-semibold text-[var(--rr-text-muted)]">
+                  {t("Recent archives")}
+                </span>
+                <button
+                  type="button"
+                  onClick={onClearRecentArchives}
+                  className="cursor-pointer rounded-[var(--rr-r-4)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--rr-text-subtle)] transition-colors hover:bg-[var(--rr-wash)] hover:text-foreground"
+                >
+                  {t("Clear")}
+                </button>
+              </div>
             ) : null}
             <div className="flex flex-col gap-0.5">
               {recentArchives.slice(0, 6).map((path) => (
-                <SidebarItem
-                  key={path}
-                  collapsed={collapsed}
-                  active={activeArchivePath === path}
-                  icon={<Archive className="size-4 shrink-0 text-[var(--rr-signal)]" />}
-                  label={basename(path)}
-                  title={path}
-                  onClick={() => onOpenArchive(path)}
-                />
+                <ContextMenu.Root key={path}>
+                  <ContextMenu.Trigger asChild>
+                    <div
+                      onContextMenu={(e) => e.stopPropagation()}
+                      className="group relative flex items-center"
+                    >
+                      <SidebarItem
+                        collapsed={collapsed}
+                        active={activeArchivePath === path}
+                        icon={<Archive className="size-4 shrink-0 text-[var(--rr-signal)]" />}
+                        label={basename(path)}
+                        title={path}
+                        className={!collapsed ? "pe-7" : undefined}
+                        onClick={() => onOpenArchive(path)}
+                      />
+                      {!collapsed ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRemoveRecentArchive(path);
+                          }}
+                          aria-label={t("Remove from Recent")}
+                          title={t("Remove from Recent")}
+                          className="absolute end-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-[var(--rr-r-4)] text-[var(--rr-text-subtle)] opacity-0 transition-all group-hover:opacity-100 hover:bg-[var(--rr-wash-strong)] hover:text-foreground"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </ContextMenu.Trigger>
+                  <ContextMenu.Portal>
+                    <ContextMenu.Content className="z-50 min-w-[220px] rounded-[var(--rr-r-12)] border border-[var(--rr-line-strong)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)] outline-none">
+                      <SidebarCtxItem
+                        icon={<FolderOpen className="size-3.5" />}
+                        label={t("Open Archive")}
+                        onSelect={() => onOpenArchive(path)}
+                      />
+                      <SidebarCtxItem
+                        icon={<Folder className="size-3.5" />}
+                        label={t("Show in Explorer")}
+                        onSelect={() => onShowInExplorer(path)}
+                      />
+                      <SidebarCtxItem
+                        icon={<Copy className="size-3.5" />}
+                        label={t("Copy Path")}
+                        onSelect={() => void navigator.clipboard?.writeText(path)}
+                      />
+                      <ContextMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+                      <SidebarCtxItem
+                        icon={<X className="size-3.5" />}
+                        label={t("Remove from Recent")}
+                        onSelect={() => onRemoveRecentArchive(path)}
+                      />
+                      <SidebarCtxItem
+                        icon={<Trash2 className="size-3.5" />}
+                        label={t("Clear All Recent Archives")}
+                        onSelect={onClearRecentArchives}
+                      />
+                    </ContextMenu.Content>
+                  </ContextMenu.Portal>
+                </ContextMenu.Root>
               ))}
             </div>
           </div>
         ) : null}
       </div>
-    </aside>
+        </aside>
+      </ContextMenu.Trigger>
+
+      <ContextMenu.Portal>
+        <ContextMenu.Content className="z-50 min-w-[220px] rounded-[var(--rr-r-12)] border border-[var(--rr-line-strong)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)] outline-none">
+          <SidebarCtxItem
+            icon={<Home className="size-3.5" />}
+            label={t("Welcome Home")}
+            onSelect={onGoHome}
+          />
+          <SidebarCtxItem
+            icon={<FolderOpen className="size-3.5" />}
+            label={t("Open Archive…")}
+            shortcut="Ctrl+O"
+            onSelect={onOpenArchiveDialog}
+          />
+          <SidebarCtxItem
+            icon={<PackagePlus className="size-3.5" />}
+            label={t("Create Archive…")}
+            shortcut="Ctrl+N"
+            onSelect={onCreateArchiveDialog}
+          />
+          <ContextMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+          <SidebarCtxItem
+            icon={<PanelLeft className="size-3.5" />}
+            label={t(collapsed ? "Expand Sidebar" : "Collapse Sidebar")}
+            shortcut="Ctrl+B"
+            onSelect={onToggleCollapse}
+          />
+          <SidebarCtxItem
+            icon={<Trash2 className="size-3.5" />}
+            label={t("Clear Recent Archives")}
+            disabled={recentArchives.length === 0}
+            onSelect={onClearRecentArchives}
+          />
+          <SidebarCtxItem
+            icon={<RefreshCw className="size-3.5" />}
+            label={t("Hard Refresh")}
+            shortcut="Alt+Shift+R"
+            onSelect={onHardRefresh}
+          />
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
+}
+
+function SidebarCtxItem({
+  icon,
+  label,
+  shortcut,
+  disabled,
+  onSelect,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  shortcut?: string;
+  disabled?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <ContextMenu.Item
+      disabled={disabled}
+      onSelect={onSelect}
+      className="flex h-[30px] cursor-pointer items-center justify-between gap-4 rounded-[var(--rr-r-8)] px-2.5 text-[13px] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-[var(--rr-wash)]"
+    >
+      <span className="flex items-center gap-2.5">
+        <span className="text-[var(--rr-text-muted)]">{icon}</span>
+        <span>{label}</span>
+      </span>
+      {shortcut ? (
+        <span className="font-mono text-[11px] text-[var(--rr-text-subtle)]">{shortcut}</span>
+      ) : null}
+    </ContextMenu.Item>
   );
 }
 
@@ -204,6 +362,7 @@ function SidebarItem({
   icon,
   label,
   title,
+  className,
   onClick,
 }: {
   collapsed: boolean;
@@ -211,6 +370,7 @@ function SidebarItem({
   icon: React.ReactNode;
   label: string;
   title?: string;
+  className?: string;
   onClick: () => void;
 }) {
   const button = (
@@ -225,6 +385,7 @@ function SidebarItem({
           ? "bg-[var(--rr-selected)] font-semibold text-foreground"
           : "text-[var(--rr-text-muted)] hover:bg-[var(--rr-wash)] hover:text-foreground",
         collapsed && "justify-center px-0",
+        className,
       )}
     >
       <span className={cn(active ? "text-[var(--rr-signal)]" : "text-[var(--rr-text-subtle)]")}>
