@@ -7,6 +7,9 @@ Unicode True
 !ifndef APP_VERSION
   !define APP_VERSION "0.3.9"
 !endif
+!ifndef BIN_DIR
+  !define BIN_DIR "..\target\release"
+!endif
 !ifndef OUT_FILE
   !define OUT_FILE "..\target\release\RustyRAR-v${APP_VERSION}-windows-x64-setup.exe"
 !endif
@@ -14,16 +17,20 @@ Unicode True
 ; GNU-toolchain builds can import libwinpthread-1.dll, which Windows does not ship.
 ; MSVC builds link WebView2LoaderStatic.lib statically and require no extra runtime DLLs.
 !ifndef WINPTHREAD_DLL
-  !define WINPTHREAD_DLL "..\target\release\libwinpthread-1.dll"
+  !define WINPTHREAD_DLL "${BIN_DIR}\libwinpthread-1.dll"
 !endif
-!system 'findstr /M /L /C:"libwinpthread-1.dll" "..\target\release\rustyrar-desktop.exe" "..\target\release\rustyrar.exe"' WINPTHREAD_CHECK
+!system 'findstr /M /L /C:"libwinpthread-1.dll" "${BIN_DIR}\rustyrar-desktop.exe" "${BIN_DIR}\rustyrar.exe"' WINPTHREAD_CHECK
 !if ${WINPTHREAD_CHECK} == 0
   !define BUNDLE_WINPTHREAD
 !endif
 
+!ifndef APP_PUBLISHER
+  !define APP_PUBLISHER "ReCodera-AI"
+!endif
+!ifndef APP_URL
+  !define APP_URL "https://github.com/ReCodera-AI/RustyRAR"
+!endif
 !define APP_NAME "RustyRAR"
-!define APP_PUBLISHER "Sujalx7"
-!define APP_URL "https://github.com/Sujalx77/Rustyrar"
 !define APP_EXE "rustyrar-desktop.exe"
 !define UNINSTALL_REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\RustyRAR"
 
@@ -58,8 +65,8 @@ Section "!${APP_NAME} (Core Application)" SecCore
   nsExec::ExecToLog 'taskkill /F /IM "${APP_EXE}"'
 
   SetOutPath "$INSTDIR"
-  File "..\target\release\rustyrar-desktop.exe"
-  File "..\target\release\rustyrar.exe"
+  File "${BIN_DIR}\rustyrar-desktop.exe"
+  File "${BIN_DIR}\rustyrar.exe"
   !ifdef BUNDLE_WINPTHREAD
     File "/oname=libwinpthread-1.dll" "${WINPTHREAD_DLL}"
   !endif
