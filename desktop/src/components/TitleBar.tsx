@@ -66,9 +66,14 @@ export function TitleBar({
         if ((e.target as HTMLElement).closest("button, input")) return;
         windowControls.toggleMaximize();
       }}
-      className="flex h-12 shrink-0 items-center justify-between gap-3 px-2 select-none"
+      style={{
+        background: "var(--rr-titlebar-bg)",
+        borderBottom: "1px solid var(--rr-titlebar-border)",
+        boxShadow: "var(--rr-titlebar-shadow)",
+      }}
+      className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-3 px-2.5 select-none"
     >
-      {/* Left: Professional Brand Identity + Distinct Menu Button + Explorer Navigation */}
+      {/* Left: Frameless Prominent Brand Identity + Distinct Menu Button + Explorer Navigation */}
       <div className="flex items-center gap-2" data-tauri-drag-region>
         <SimpleTooltip content="RustyRAR Home">
           <button
@@ -77,10 +82,8 @@ export function TitleBar({
             className="flex cursor-pointer items-center gap-2 rounded-[var(--rr-r-8)] px-2 py-1 transition-colors hover:bg-[var(--rr-wash)]"
             aria-label="RustyRAR Home"
           >
-            <span className="flex size-6 items-center justify-center rounded-[6px] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)]">
-              <RustyRarMark size={16} />
-            </span>
-            <span className="text-[13px] font-bold tracking-tight text-foreground">
+            <RustyRarMark size={24} />
+            <span className="text-[14px] font-bold tracking-tight text-foreground">
               RustyRAR
             </span>
             <span className="hidden rounded-[var(--rr-r-4)] bg-[var(--rr-wash-strong)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--rr-text-muted)] md:inline">

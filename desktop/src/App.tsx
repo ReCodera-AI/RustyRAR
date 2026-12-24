@@ -104,7 +104,7 @@ export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (saved === "dark" || saved === "gray" || saved === "light") return saved;
-    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return "dark";
   });
   const [density, setDensity] = useState<DensityMode>(() => {
     const saved = localStorage.getItem(DENSITY_STORAGE_KEY);
@@ -1059,49 +1059,51 @@ export function App() {
               marginBottom: "var(--rr-paper-gap)",
             }}
           >
-            <Toolbar
-              listing={listing}
-              archiveSubPath={archiveSubPath}
-              diskPath={diskPath}
-              selectedCount={selectedPaths.size}
-              previewOpen={previewOpen}
-              onNavigateArchiveSubPath={navigateArchiveSubPath}
-              onNavigateDiskPath={(p) => openDiskFolder(p)}
-              onOpenArchiveDialog={() => pickArchiveToOpen().then((p) => { if (p) void openArchive(p); })}
-              onOpenCreateDialog={() => {
-                if (diskPath && selectedPaths.size > 0) {
-                  setCreateInputs(Array.from(selectedPaths));
-                } else {
-                  setCreateInputs([]);
-                }
-                setCreateOpen(true);
-              }}
-              onExtractHere={() => runExtract({ mode: "here" })}
-              onExtractToFolder={() => runExtract({ mode: "to_folder" })}
-              onSmartExtract={() => {
-                if (!listing) return;
-                void runExtract(computeSmartExtractTarget(listing), true, archivePassword, []);
-              }}
-              onExtractCustom={() => setExtractOpen(true)}
-              onTestArchive={() => void runTest()}
-              onTogglePreview={() => {
-                if (previewOpen) {
-                  setPreviewOpen(false);
-                } else {
-                  setPreviewOpen(true);
-                  const firstSel = Array.from(selectedPaths)[0];
-                  const found = visibleArchiveRows.find((r) => r.entry.path === firstSel);
-                  if (found) loadPreview(found.entry);
-                }
-              }}
-              onEnterPassword={() => {
-                if (!listing) return;
-                setPendingPasswordTarget({ kind: "open", archivePath: listing.archivePath });
-                setPasswordPromptErr(null);
-                setPasswordPromptOpen(true);
-              }}
-              busy={activeJobId !== null}
-            />
+            {listing || diskPath ? (
+              <Toolbar
+                listing={listing}
+                archiveSubPath={archiveSubPath}
+                diskPath={diskPath}
+                selectedCount={selectedPaths.size}
+                previewOpen={previewOpen}
+                onNavigateArchiveSubPath={navigateArchiveSubPath}
+                onNavigateDiskPath={(p) => openDiskFolder(p)}
+                onOpenArchiveDialog={() => pickArchiveToOpen().then((p) => { if (p) void openArchive(p); })}
+                onOpenCreateDialog={() => {
+                  if (diskPath && selectedPaths.size > 0) {
+                    setCreateInputs(Array.from(selectedPaths));
+                  } else {
+                    setCreateInputs([]);
+                  }
+                  setCreateOpen(true);
+                }}
+                onExtractHere={() => runExtract({ mode: "here" })}
+                onExtractToFolder={() => runExtract({ mode: "to_folder" })}
+                onSmartExtract={() => {
+                  if (!listing) return;
+                  void runExtract(computeSmartExtractTarget(listing), true, archivePassword, []);
+                }}
+                onExtractCustom={() => setExtractOpen(true)}
+                onTestArchive={() => void runTest()}
+                onTogglePreview={() => {
+                  if (previewOpen) {
+                    setPreviewOpen(false);
+                  } else {
+                    setPreviewOpen(true);
+                    const firstSel = Array.from(selectedPaths)[0];
+                    const found = visibleArchiveRows.find((r) => r.entry.path === firstSel);
+                    if (found) loadPreview(found.entry);
+                  }
+                }}
+                onEnterPassword={() => {
+                  if (!listing) return;
+                  setPendingPasswordTarget({ kind: "open", archivePath: listing.archivePath });
+                  setPasswordPromptErr(null);
+                  setPasswordPromptOpen(true);
+                }}
+                busy={activeJobId !== null}
+              />
+            ) : null}
 
             {bannerError ? (
               <div className="flex items-center justify-between border-b border-[var(--rr-line)] bg-[var(--rr-danger-surface)] px-3 py-1.5 text-[12px] text-foreground">

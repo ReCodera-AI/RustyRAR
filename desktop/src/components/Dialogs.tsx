@@ -835,8 +835,8 @@ export function AboutDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <div className="flex flex-col items-center gap-3 pt-2 text-center">
-          <div className="flex size-16 items-center justify-center rounded-[18px] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] shadow-[0_8px_24px_-12px_rgba(194,65,12,0.45)]">
-            <RustyRarMark size={42} />
+          <div className="flex items-center justify-center drop-shadow-[0_8px_18px_rgba(194,65,12,0.22)]">
+            <RustyRarMark size={68} />
           </div>
           <div className="flex flex-col items-center gap-1">
             <DialogTitle className="text-[20px]">RustyRAR</DialogTitle>

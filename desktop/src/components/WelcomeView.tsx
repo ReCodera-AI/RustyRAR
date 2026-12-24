@@ -41,10 +41,10 @@ export function WelcomeView({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-8">
       <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col justify-center gap-7">
-        {/* Professional Brand Hero */}
+        {/* Professional Brand Hero — Frameless Prominent Icon */}
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex size-16 items-center justify-center rounded-[18px] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] shadow-[0_8px_28px_-12px_rgba(194,65,12,0.45)]">
-            <RustyRarMark size={42} />
+          <div className="flex items-center justify-center drop-shadow-[0_10px_22px_rgba(194,65,12,0.22)]">
+            <RustyRarMark size={76} />
           </div>
           <div className="flex flex-col items-center gap-1.5">
             <div className="flex items-center gap-2">
