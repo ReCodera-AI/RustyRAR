@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 
 export default defineConfig({
+  cacheDir: process.env.VITE_CACHE_DIR || undefined,
   plugins: [react(), tailwindcss()],
   clearScreen: false,
   resolve: {
