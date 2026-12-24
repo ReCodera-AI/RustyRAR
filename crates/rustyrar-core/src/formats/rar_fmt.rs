@@ -65,7 +65,28 @@ struct StreamSink<'a> {
 }
 
 /// Called by UnRAR for every block of unpacked data. Returning -1 stops the operation.
+#[cfg(all(windows, target_arch = "x86"))]
+extern "system" fn stream_callback(
+    msg: sys::UINT,
+    user: sys::LPARAM,
+    p1: sys::LPARAM,
+    p2: sys::LPARAM,
+) -> c_int {
+    stream_callback_impl(msg, user, p1, p2)
+}
+
+/// Called by UnRAR for every block of unpacked data. Returning -1 stops the operation.
+#[cfg(not(all(windows, target_arch = "x86")))]
 extern "C" fn stream_callback(
+    msg: sys::UINT,
+    user: sys::LPARAM,
+    p1: sys::LPARAM,
+    p2: sys::LPARAM,
+) -> c_int {
+    stream_callback_impl(msg, user, p1, p2)
+}
+
+fn stream_callback_impl(
     msg: sys::UINT,
     user: sys::LPARAM,
     p1: sys::LPARAM,
