@@ -6,12 +6,14 @@ use std::fs::{self, File};
 use std::io::{self, BufWriter, Read, Write};
 use std::path::Path;
 
-use crate::formats::{build_listing, collect_input_items, make_entry, matches_selection};
+use crate::formats::{
+    build_listing, collect_input_items, format_unix_timestamp, make_entry, matches_selection,
+};
 use crate::model::{
     ArchiveFormat, ArchiveListing, CompressionLevel, OperationSummary, PreviewContent, TestSummary,
 };
 use crate::preview::{build_preview, max_preview_bytes_for_entry};
-use crate::progress::{CancelToken, ProgressTracker, TrackedWriter};
+use crate::progress::{CancelToken, ProgressTracker, TrackedReader, TrackedWriter};
 use crate::security::{normalize_archive_entry_path, sanitize_extract_path};
 use crate::RustyRarError;
 
@@ -34,7 +36,10 @@ pub fn list_7z(path: &Path, password: Option<&str>) -> Result<ArchiveListing, Ru
                 continue;
             }
             let modified = if f.has_last_modified_date {
-                Some(format!("{:?}", f.last_modified_date))
+                let raw = f.last_modified_date.to_raw();
+                (raw / 10_000_000)
+                    .checked_sub(11_644_473_600)
+                    .and_then(format_unix_timestamp)
             } else {
                 None
             };
@@ -98,11 +103,10 @@ pub fn create_7z(
                 .push_archive_entry::<File>(entry, None)
                 .map_err(|e| map_7z_error(e, false))?;
         } else {
-            let f = File::open(&item.disk_path)?;
+            let f = TrackedReader::new(File::open(&item.disk_path)?, tracker, cancel);
             writer
                 .push_archive_entry(entry, Some(f))
                 .map_err(|e| map_7z_error(e, false))?;
-            tracker.inc_bytes(item.size);
             tracker.inc_files(1);
         }
     }
@@ -150,7 +154,7 @@ pub fn extract_7z(
 
     reader
         .for_each_entries(|entry, r| {
-            if cancel.is_cancelled() {
+            if cancel.check().is_err() {
                 return Err(sevenz_rust::Error::other("operation cancelled"));
             }
             let raw_name = entry.name().to_owned();
@@ -224,7 +228,7 @@ pub fn test_7z(
 
     reader
         .for_each_entries(|entry, r| {
-            if cancel.is_cancelled() {
+            if cancel.check().is_err() {
                 return Err(sevenz_rust::Error::other("operation cancelled"));
             }
             let _ = normalize_archive_entry_path(entry.name())

@@ -44,6 +44,11 @@ pub fn create_zst(
     cancel: &CancelToken,
 ) -> Result<OperationSummary, RustyRarError> {
     cancel.check()?;
+    if inputs.is_empty() {
+        return Err(RustyRarError::InvalidInput(
+            "at least one input file or folder is required".to_owned(),
+        ));
+    }
     if let Some(parent) = output_path.parent() {
         fs::create_dir_all(parent)?;
     }
