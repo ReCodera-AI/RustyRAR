@@ -692,7 +692,7 @@ export function SettingsDialog({
             <div className="flex flex-col pe-4">
               <FieldLabel>{t("Windows Explorer context menu")}</FieldLabel>
               <FieldDescription>
-                Adds a unified "RustyRAR" submenu and "Compress with RustyRAR" to right-click menus under current user (HKCU, reversible, no admin required).
+                Adds a WinRAR-style cascading "RustyRAR" submenu to right-click menus for files and folders (Add to archive…, Compress to ZIP / 7-Zip / TAR.GZ) and archives (Open, Extract Here, Extract to Folder, Smart Extract) under current user (HKCU, reversible, no admin required).
               </FieldDescription>
             </div>
             <Switch

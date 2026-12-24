@@ -8,10 +8,12 @@ pub struct ContextMenuStatus {
     pub executable: Option<String>,
 }
 
-/// Archive extensions that get the "RustyRAR" submenu in Explorer.
-const ARCHIVE_EXTS: [&str; 7] = [".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst"];
+/// Archive extensions that get the "RustyRAR" archive submenu in Explorer.
+const ARCHIVE_EXTS: [&str; 9] = [
+    ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst", ".zstd", ".tzst",
+];
 
-/// Key name and menu label of the submenu.
+/// Key name and menu label of the cascading submenu.
 const MENU_LABEL: &str = "RustyRAR";
 
 /// Registry key of the "RustyRAR" submenu for one archive extension.
@@ -20,9 +22,73 @@ fn submenu_key(ext: &str) -> String {
     format!(r"Software\Classes\SystemFileAssociations\{ext}\shell\RustyRAR")
 }
 
-/// Removes the old flat entries that versions before the submenu wrote.
+/// Helper to register one cascading submenu item under `<parent_key>\shell\<item_key>`.
+#[cfg(windows)]
+fn write_submenu_item(
+    hkcu: &winreg::RegKey,
+    parent_key: &str,
+    item_key: &str,
+    label: &str,
+    icon_val: &str,
+    command: &str,
+) -> Result<(), String> {
+    let full = format!(r"{parent_key}\shell\{item_key}");
+    let (item, _) = hkcu.create_subkey(&full).map_err(|e| e.to_string())?;
+    item.set_value("MUIVerb", &label).map_err(|e| e.to_string())?;
+    item.set_value("Icon", &icon_val).map_err(|e| e.to_string())?;
+    let (item_cmd, _) = hkcu
+        .create_subkey(format!(r"{full}\command"))
+        .map_err(|e| e.to_string())?;
+    item_cmd.set_value("", &command).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Register the WinRAR-style compression cascading submenu for files (`*`) or folders (`Directory`).
+#[cfg(windows)]
+fn write_compress_submenu(
+    hkcu: &winreg::RegKey,
+    menu_key: &str,
+    exe_str: &str,
+    icon_val: &str,
+) -> Result<(), String> {
+    let (menu, _) = hkcu
+        .create_subkey(menu_key)
+        .map_err(|e| format!("registry write error: {e}"))?;
+    menu.set_value("MUIVerb", &MENU_LABEL)
+        .map_err(|e| e.to_string())?;
+    menu.set_value("Icon", &icon_val)
+        .map_err(|e| e.to_string())?;
+    menu.set_value("SubCommands", &"")
+        .map_err(|e| e.to_string())?;
+
+    for (key, label, cmd) in [
+        ("01_add", "Add to archive…", format!("\"{exe_str}\" add \"%1\"")),
+        (
+            "02_zip",
+            "Compress to ZIP",
+            format!("\"{exe_str}\" create --auto-out zip \"%1\""),
+        ),
+        (
+            "03_7z",
+            "Compress to 7-Zip (.7z)",
+            format!("\"{exe_str}\" create --auto-out 7z \"%1\""),
+        ),
+        (
+            "04_targz",
+            "Compress to TAR.GZ",
+            format!("\"{exe_str}\" create --auto-out tar.gz \"%1\""),
+        ),
+    ] {
+        write_submenu_item(hkcu, menu_key, key, label, icon_val, &cmd)?;
+    }
+    Ok(())
+}
+
+/// Removes the old flat entries and previous submenu layouts cleanly.
 #[cfg(windows)]
 fn remove_legacy(hkcu: &winreg::RegKey) {
+    let _ = hkcu.delete_subkey_all(r"Software\Classes\*\shell\RustyRAR");
+    let _ = hkcu.delete_subkey_all(r"Software\Classes\Directory\shell\RustyRAR");
     let _ = hkcu.delete_subkey_all(r"Software\Classes\*\shell\RustyRAR.Compress");
     let _ = hkcu.delete_subkey_all(r"Software\Classes\Directory\shell\RustyRAR.Compress");
     let _ = hkcu.delete_subkey_all(
@@ -32,6 +98,7 @@ fn remove_legacy(hkcu: &winreg::RegKey) {
         r"Software\Classes\Applications\rustyrar-desktop.exe\shell\RustyRAR.ExtractFolder",
     );
     for ext in ARCHIVE_EXTS {
+        let _ = hkcu.delete_subkey_all(submenu_key(ext));
         for verb in ["Open", "ExtractHere", "ExtractFolder"] {
             let _ = hkcu.delete_subkey_all(format!(
                 r"Software\Classes\SystemFileAssociations\{ext}\shell\RustyRAR.{verb}"
@@ -47,6 +114,10 @@ pub fn status() -> ContextMenuStatus {
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let enabled = hkcu.open_subkey(submenu_key(".zip")).is_ok()
+        || hkcu.open_subkey(r"Software\Classes\*\shell\RustyRAR").is_ok()
+        || hkcu
+            .open_subkey(r"Software\Classes\Directory\shell\RustyRAR")
+            .is_ok()
         || hkcu
             .open_subkey(r"Software\Classes\*\shell\RustyRAR.Compress")
             .is_ok();
@@ -69,13 +140,8 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
 
     if !enable {
-        let _ = hkcu.delete_subkey_all(r"Software\Classes\*\shell\RustyRAR.Compress");
-        let _ = hkcu.delete_subkey_all(r"Software\Classes\Directory\shell\RustyRAR.Compress");
-        let _ = hkcu.delete_subkey_all(r"Software\Classes\Applications\rustyrar-desktop.exe");
         remove_legacy(&hkcu);
-        for ext in ARCHIVE_EXTS {
-            let _ = hkcu.delete_subkey_all(submenu_key(ext));
-        }
+        let _ = hkcu.delete_subkey_all(r"Software\Classes\Applications\rustyrar-desktop.exe");
         return Ok(status());
     }
 
@@ -84,42 +150,19 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
     let exe_str = exe_path.to_string_lossy().into_owned();
     let icon_val = format!("{exe_str},0");
 
-    // Old flat entries would show up next to the submenu, so drop them first.
+    // Clear previous flat and older submenu keys first so entries never duplicate.
     remove_legacy(&hkcu);
 
-    let (compress_file, _) = hkcu
-        .create_subkey(r"Software\Classes\*\shell\RustyRAR.Compress")
-        .map_err(|e| format!("registry write error: {e}"))?;
-    compress_file
-        .set_value("", &"Compress with RustyRAR")
-        .map_err(|e| e.to_string())?;
-    compress_file
-        .set_value("Icon", &icon_val)
-        .map_err(|e| e.to_string())?;
-    let (compress_file_cmd, _) = hkcu
-        .create_subkey(r"Software\Classes\*\shell\RustyRAR.Compress\command")
-        .map_err(|e| e.to_string())?;
-    compress_file_cmd
-        .set_value("", &format!("\"{exe_str}\" create \"%1.zip\" \"%1\""))
-        .map_err(|e| e.to_string())?;
+    // WinRAR-style cascading "RustyRAR" submenu on files and folders.
+    write_compress_submenu(&hkcu, r"Software\Classes\*\shell\RustyRAR", &exe_str, &icon_val)?;
+    write_compress_submenu(
+        &hkcu,
+        r"Software\Classes\Directory\shell\RustyRAR",
+        &exe_str,
+        &icon_val,
+    )?;
 
-    let (compress_dir, _) = hkcu
-        .create_subkey(r"Software\Classes\Directory\shell\RustyRAR.Compress")
-        .map_err(|e| e.to_string())?;
-    compress_dir
-        .set_value("", &"Compress with RustyRAR")
-        .map_err(|e| e.to_string())?;
-    compress_dir
-        .set_value("Icon", &icon_val)
-        .map_err(|e| e.to_string())?;
-    let (compress_dir_cmd, _) = hkcu
-        .create_subkey(r"Software\Classes\Directory\shell\RustyRAR.Compress\command")
-        .map_err(|e| e.to_string())?;
-    compress_dir_cmd
-        .set_value("", &format!("\"{exe_str}\" create \"%1.zip\" \"%1\""))
-        .map_err(|e| e.to_string())?;
-
-    // Register in Windows "Open with..." menu for supported archive extensions
+    // Register in Windows "Open with..." menu for supported archive extensions.
     let (app_key, _) = hkcu
         .create_subkey(r"Software\Classes\Applications\rustyrar-desktop.exe")
         .map_err(|e| e.to_string())?;
@@ -143,7 +186,7 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
         supported.set_value(ext, &"").map_err(|e| e.to_string())?;
     }
 
-    // One "RustyRAR" submenu per extension: Open, Extract Here, Extract to Folder.
+    // Same subkey name "RustyRAR" on archive extensions so Explorer deduplicates with `*`.
     for ext in ARCHIVE_EXTS {
         let menu_key = submenu_key(ext);
         let (menu, _) = hkcu
@@ -157,28 +200,25 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
             .map_err(|e| e.to_string())?;
 
         for (key, label, cmd) in [
-            ("open", "Open with RustyRAR", format!("\"{exe_str}\" \"%1\"")),
+            ("01_open", "Open with RustyRAR", format!("\"{exe_str}\" \"%1\"")),
             (
-                "extract_here",
+                "02_extract_here",
                 "Extract Here",
                 format!("\"{exe_str}\" extract --here \"%1\""),
             ),
             (
-                "extract_folder",
+                "03_extract_folder",
                 "Extract to Folder",
                 format!("\"{exe_str}\" extract --to-folder \"%1\""),
             ),
+            (
+                "04_smart_extract",
+                "Smart Extract",
+                format!("\"{exe_str}\" extract --smart \"%1\""),
+            ),
+            ("05_add", "Add to archive…", format!("\"{exe_str}\" add \"%1\"")),
         ] {
-            let item_key = format!(r"{menu_key}\shell\{key}");
-            let (item, _) = hkcu.create_subkey(&item_key).map_err(|e| e.to_string())?;
-            item.set_value("MUIVerb", &label)
-                .map_err(|e| e.to_string())?;
-            item.set_value("Icon", &icon_val)
-                .map_err(|e| e.to_string())?;
-            let (item_cmd, _) = hkcu
-                .create_subkey(format!(r"{item_key}\command"))
-                .map_err(|e| e.to_string())?;
-            item_cmd.set_value("", &cmd).map_err(|e| e.to_string())?;
+            write_submenu_item(&hkcu, &menu_key, key, label, &icon_val, &cmd)?;
         }
     }
 

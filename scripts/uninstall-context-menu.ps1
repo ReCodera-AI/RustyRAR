@@ -2,13 +2,15 @@ $ErrorActionPreference = "Stop"
 
 $hkcu = [Microsoft.Win32.Registry]::CurrentUser
 $subKeys = @(
+    "Software\Classes\*\shell\RustyRAR",
+    "Software\Classes\Directory\shell\RustyRAR",
     "Software\Classes\*\shell\RustyRAR.Compress",
     "Software\Classes\Directory\shell\RustyRAR.Compress",
     "Software\Classes\Applications\rustyrar-desktop.exe"
 )
 
-foreach ($ext in @(".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst")) {
-    # Current layout: one "RustyRAR" submenu per extension
+foreach ($ext in @(".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst", ".zstd", ".tzst")) {
+    # Current layout: one cascading "RustyRAR" submenu per extension
     $subKeys += "Software\Classes\SystemFileAssociations\$ext\shell\RustyRAR"
     # Older layout: three flat entries per extension
     $subKeys += "Software\Classes\SystemFileAssociations\$ext\shell\RustyRAR.Open"

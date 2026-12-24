@@ -25,10 +25,20 @@ pub enum StartupAction {
     #[serde(rename_all = "camelCase")]
     ExtractToFolder { archive_path: String },
     #[serde(rename_all = "camelCase")]
+    SmartExtract { archive_path: String },
+    #[serde(rename_all = "camelCase")]
     CreateZip {
         output_path: String,
         inputs: Vec<String>,
     },
+    #[serde(rename_all = "camelCase")]
+    CreateArchive {
+        output_path: String,
+        format: String,
+        inputs: Vec<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    AddToArchive { inputs: Vec<String> },
 }
 
 struct ActiveJob {
@@ -869,7 +879,7 @@ pub fn run_with_action(
         configure_webview2_fallback();
     }
 
-    let start_compact = startup_action.is_some();
+    let start_compact = !matches!(startup_action, None | Some(StartupAction::AddToArchive { .. }));
     let state = AppState {
         startup_archive: Mutex::new(startup_archive),
         startup_action: Mutex::new(startup_action),

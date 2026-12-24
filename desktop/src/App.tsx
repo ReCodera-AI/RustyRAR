@@ -466,8 +466,18 @@ export function App() {
           .catch(() => {});
 
         if (startupAction) {
-          setStandaloneMode(true);
-          if (startupAction.kind === "extractHere" || startupAction.kind === "extractToFolder") {
+          if (startupAction.kind === "addToArchive") {
+            const firstInput = startupAction.inputs[0];
+            if (firstInput) {
+              const parent = dirname(firstInput);
+              if (parent) {
+                void openDiskFolderRef.current(parent);
+              }
+            }
+            setCreateInputs(startupAction.inputs);
+            setCreateOpen(true);
+          } else if (startupAction.kind === "extractHere" || startupAction.kind === "extractToFolder") {
+            setStandaloneMode(true);
             const archivePath = startupAction.archivePath;
             const parent = dirname(archivePath);
             if (parent) {
@@ -502,7 +512,50 @@ export function App() {
               overwrite: true,
             });
             setActiveJobId(jobId);
-          } else if (startupAction.kind === "createZip") {
+          } else if (startupAction.kind === "smartExtract") {
+            setStandaloneMode(true);
+            const archivePath = startupAction.archivePath;
+            const parent = dirname(archivePath);
+            if (parent) {
+              void openDiskFolderRef.current(parent);
+            }
+            let target: ExtractTarget = { mode: "to_folder" };
+            try {
+              const inspected = await listArchive(archivePath, null);
+              target = computeSmartExtractTarget(inspected);
+            } catch {
+              target = { mode: "to_folder" };
+            }
+            activeJobRetryRef.current = {
+              kind: "extract",
+              archivePath,
+              target,
+              overwrite: true,
+              selectedEntries: [],
+            };
+            const destLabel =
+              target.mode === "here"
+                ? parent
+                : `${parent}\\${stripArchiveExtension(basename(archivePath))}`;
+            const meta: ActiveJobMeta = {
+              operation: "extract",
+              sourcePath: archivePath,
+              destinationLabel: destLabel,
+            };
+            setJobInBackground(false);
+            setActiveJobMeta(meta);
+            setLastJobMeta(meta);
+            const jobId = await startExtract({
+              archivePath,
+              target,
+              password: null,
+              selectedEntries: [],
+              overwrite: true,
+            });
+            setActiveJobId(jobId);
+          } else if (startupAction.kind === "createZip" || startupAction.kind === "createArchive") {
+            setStandaloneMode(true);
+            const fmt = startupAction.kind === "createArchive" ? startupAction.format : "zip";
             const parent = dirname(startupAction.outputPath);
             if (parent) {
               void openDiskFolderRef.current(parent);
@@ -512,19 +565,22 @@ export function App() {
             const meta: ActiveJobMeta = {
               operation: "create",
               sourcePath: startupAction.outputPath,
-              destinationLabel: `${startupAction.inputs.length} item(s)`,
+              destinationLabel: `${startupAction.inputs.length} item(s) · ${fmt.toUpperCase()}`,
             };
             setJobInBackground(false);
             setActiveJobMeta(meta);
             setLastJobMeta(meta);
-            const jobId = await startCreate({
-              inputs: startupAction.inputs,
-              outputPath: startupAction.outputPath,
-              format: "zip",
-              level: "normal",
-              password: null,
-              threads: 0,
-            });
+            const jobId = await startCreate(
+              {
+                inputs: startupAction.inputs,
+                outputPath: startupAction.outputPath,
+                format: fmt,
+                level: "normal",
+                password: null,
+                threads: 0,
+              },
+              localStorage.getItem(RAR_EXE_STORAGE_KEY),
+            );
             setActiveJobId(jobId);
           }
         } else if (startup) {

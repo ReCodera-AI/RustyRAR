@@ -79,7 +79,10 @@ export interface ProgressEvent {
 export type StartupAction =
   | { kind: "extractHere"; archivePath: string }
   | { kind: "extractToFolder"; archivePath: string }
-  | { kind: "createZip"; outputPath: string; inputs: string[] };
+  | { kind: "smartExtract"; archivePath: string }
+  | { kind: "createZip"; outputPath: string; inputs: string[] }
+  | { kind: "createArchive"; outputPath: string; format: ArchiveFormat; inputs: string[] }
+  | { kind: "addToArchive"; inputs: string[] };
 
 export interface OperationSummary {
   outputPath: string;
