@@ -3,10 +3,12 @@
 <h1 align="center">RustyRAR</h1>
 
 <p align="center"><b>Fast, memory-safe, multi-threaded desktop archive manager.</b><br>
-Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes, zero background PowerShell.</p>
+Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes, zero background PowerShell.<br>
+<sub>Version <code>v0.3.9</code> · Build <code>26122401</code> · 10 Languages including Arabic (RTL)</sub></p>
 
 <p align="center">
   <a href="https://github.com/ReCodera-AI/RustyRAR/releases/latest"><img src="https://img.shields.io/github/v/release/ReCodera-AI/RustyRAR?label=version&color=c2410c" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/build-26122401-c2410c" alt="Build 26122401">
   <a href="https://github.com/ReCodera-AI/RustyRAR/releases"><img src="https://img.shields.io/github/downloads/ReCodera-AI/RustyRAR/total?label=downloads&color=c2410c" alt="Total downloads"></a>
   <a href="https://github.com/ReCodera-AI/RustyRAR/stargazers"><img src="https://img.shields.io/github/stars/ReCodera-AI/RustyRAR?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 and 11">
@@ -15,11 +17,11 @@ Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes
 </p>
 
 <p align="center">
-  <img src=".github/assets/hero.png" alt="RustyRAR browsing a ZIP archive with compression ratios, archive scope filters, and action toolbar">
+  <img src=".github/assets/cover.png" alt="RustyRAR — Fast, memory-safe, multi-threaded desktop archive manager">
 </p>
 
 <p align="center">
-  <img src=".github/assets/cover.png" alt="RustyRAR — Fast, memory-safe, multi-threaded desktop archive manager">
+  <img src=".github/assets/hero.png" alt="RustyRAR browsing a ZIP archive with compression ratios, archive scope filters, split quick action bar, and modern title bar">
 </p>
 
 <div align="center">
@@ -54,7 +56,7 @@ Right-click any archive in Windows Explorer and choose **RustyRAR -> Extract Her
 
 ## Why RustyRAR
 
-- **Modern Dark-First Interface with Full Menu Bar.** Features a sleek dark default theme (with Light and Soft Gray options), an elevated gradient top bar with a dedicated **Menu** (`File`, `Edit`, `View`, `Help`), and a clean Welcome screen for instant access to open, create, and recent archives.
+- **Modern Dark-First Interface with Full Menu Bar & 10 Languages.** Features a sleek dark default theme (with Light and Soft Gray options), an elevated gradient top bar with a dedicated **Menu** (`File`, `Commands`, `Edit`, `Tools`, `View`, `Options`, `Help`), a quick language switcher supporting **10 languages** (`English`, `العربية` with full RTL, `Español`, `Türkçe`, `Deutsch`, `Français`, `Português`, `Русский`, `繁體中文`, `简体中文`), a split icon-only action toolbar with rich tooltips, and a clean Welcome screen.
 - **Clean, Non-Freezing UI.** Compression, extraction, previews, and integrity checks run off the UI thread with instant **Pause / Resume** and immediate cooperative **Cancel** across all archive formats.
 - **Smart Extract (BandiZip-Style).** Extracts directly beside the archive when it contains a single root item, or into a dedicated subfolder when it has multiple top-level entries.
 - **Zero Missing DLL Crashes & No Background PowerShell.** Compiled with MSVC static `WebView2LoaderStatic.lib` linking, multi-stage WebView2 fallback (`webview2\` beside exe -> portable -> Evergreen -> Edge), and native WinHTTP updates.
