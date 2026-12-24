@@ -1,7 +1,3 @@
-<p align="center">
-  <img src=".github/assets/cover.png" alt="RustyRAR — Fast, memory-safe, multi-threaded desktop archive manager">
-</p>
-
 <p align="center"><img src=".github/assets/logo.png" width="104" alt="RustyRAR logo"></p>
 
 <h1 align="center">RustyRAR</h1>
@@ -20,6 +16,10 @@ Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes
 
 <p align="center">
   <img src=".github/assets/hero.png" alt="RustyRAR browsing a ZIP archive with compression ratios, archive scope filters, and action toolbar">
+</p>
+
+<p align="center">
+  <img src=".github/assets/cover.png" alt="RustyRAR — Fast, memory-safe, multi-threaded desktop archive manager">
 </p>
 
 <div align="center">
