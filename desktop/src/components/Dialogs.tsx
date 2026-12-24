@@ -37,6 +37,7 @@ import {
   pickSaveArchivePath,
 } from "@/lib/tauri";
 import { basename, dirname, formatBytes } from "@/lib/format";
+import { APP_BUILD, LANGUAGES, tr, type LanguageCode } from "@/lib/i18n";
 import type {
   ArchiveFormat,
   ArchiveListing,
@@ -565,6 +566,8 @@ export function PasswordDialog({
 interface SettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  language: LanguageCode;
+  onLanguageChange: (lang: LanguageCode) => void;
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
   density: DensityMode;
@@ -585,6 +588,8 @@ interface SettingsDialogProps {
 export function SettingsDialog({
   open,
   onOpenChange,
+  language,
+  onLanguageChange,
   theme,
   onThemeChange,
   density,
@@ -604,6 +609,7 @@ export function SettingsDialog({
   const [savingCtx, setSavingCtx] = useState(false);
   const [ctxErr, setCtxErr] = useState<string | null>(null);
   const [rarStatus, setRarStatus] = useState<string | null>(null);
+  const t = (key: string) => tr(language, key);
 
   const handleCtxToggle = async (next: boolean) => {
     setSavingCtx(true);
@@ -621,41 +627,59 @@ export function SettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent wide>
         <DialogHeader>
-          <DialogTitle>Settings</DialogTitle>
+          <DialogTitle>{t("Settings")}</DialogTitle>
           <DialogDescription>
-            Customize appearance, row density, and Windows Explorer shell integration.
+            {t("Customize appearance, row density, and Windows Explorer shell integration.")}
           </DialogDescription>
         </DialogHeader>
 
         <FieldGroup className="mt-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <Field>
-              <FieldLabel htmlFor="settings-theme">Color theme</FieldLabel>
-              <Select value={theme} onValueChange={(v) => onThemeChange(v as ThemeMode)}>
-                <SelectTrigger id="settings-theme" aria-label="Color theme">
+              <FieldLabel htmlFor="settings-language">{t("Language")}</FieldLabel>
+              <Select value={language} onValueChange={(v) => onLanguageChange(v as LanguageCode)}>
+                <SelectTrigger id="settings-language" aria-label={t("Language")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="light">Light (Fluent)</SelectItem>
-                    <SelectItem value="dark">Dark (Near-black)</SelectItem>
-                    <SelectItem value="gray">Soft gray (Classic dark)</SelectItem>
+                    {LANGUAGES.map((opt) => (
+                      <SelectItem key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="settings-density">List density</FieldLabel>
-              <Select value={density} onValueChange={(v) => onDensityChange(v as DensityMode)}>
-                <SelectTrigger id="settings-density" aria-label="List density">
+              <FieldLabel htmlFor="settings-theme">{t("Color theme")}</FieldLabel>
+              <Select value={theme} onValueChange={(v) => onThemeChange(v as ThemeMode)}>
+                <SelectTrigger id="settings-theme" aria-label={t("Color theme")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="compact">Compact (24 px)</SelectItem>
-                    <SelectItem value="standard">Standard (32 px)</SelectItem>
-                    <SelectItem value="comfortable">Comfortable (40 px)</SelectItem>
+                    <SelectItem value="dark">{t("Dark Theme")}</SelectItem>
+                    <SelectItem value="light">{t("Light Theme (Classic)")}</SelectItem>
+                    <SelectItem value="gray">{t("Soft Gray Theme")}</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="settings-density">{t("List density")}</FieldLabel>
+              <Select value={density} onValueChange={(v) => onDensityChange(v as DensityMode)}>
+                <SelectTrigger id="settings-density" aria-label={t("List density")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="compact">{t("Compact")}</SelectItem>
+                    <SelectItem value="standard">{t("Standard")}</SelectItem>
+                    <SelectItem value="comfortable">{t("Comfortable")}</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -665,8 +689,8 @@ export function SettingsDialog({
           <Separator className="my-1" />
 
           <Field orientation="horizontal">
-            <div className="flex flex-col pr-4">
-              <FieldLabel>Windows Explorer context menu</FieldLabel>
+            <div className="flex flex-col pe-4">
+              <FieldLabel>{t("Windows Explorer context menu")}</FieldLabel>
               <FieldDescription>
                 Adds a unified "RustyRAR" submenu and "Compress with RustyRAR" to right-click menus under current user (HKCU, reversible, no admin required).
               </FieldDescription>
@@ -675,7 +699,7 @@ export function SettingsDialog({
               checked={contextMenuStatus.enabled}
               disabled={!contextMenuStatus.supported || savingCtx}
               onCheckedChange={handleCtxToggle}
-              aria-label="Enable Windows Explorer context menu"
+              aria-label={t("Windows Explorer context menu")}
             />
           </Field>
 
@@ -689,7 +713,7 @@ export function SettingsDialog({
           <Separator className="my-1" />
 
           <Field>
-            <FieldLabel htmlFor="settings-rar-exe">External RAR encoder (optional)</FieldLabel>
+            <FieldLabel htmlFor="settings-rar-exe">{t("External RAR encoder (optional)")}</FieldLabel>
             <FieldDescription>
               Point to WinRAR's Rar.exe to enable creating .rar archives without bundling proprietary code.
             </FieldDescription>
@@ -715,7 +739,7 @@ export function SettingsDialog({
                   }
                 }}
               >
-                Browse…
+                {t("Browse…")}
               </Button>
               <Button
                 type="button"
@@ -731,7 +755,7 @@ export function SettingsDialog({
                   }
                 }}
               >
-                Auto-detect
+                {t("Auto-detect")}
               </Button>
             </div>
             {rarStatus ? (
@@ -745,15 +769,15 @@ export function SettingsDialog({
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-col gap-0.5">
-                <span className="text-[13px] font-medium text-foreground">Updates</span>
+                <span className="text-[13px] font-medium text-foreground">{t("Updates")}</span>
                 <span className="text-[12px] text-[var(--rr-text-subtle)]">
                   {checkingUpdate
-                    ? "Checking GitHub Releases for updates…"
+                    ? t("Checking…")
                     : updateInfo?.updateAvailable
                       ? `New version available: v${updateInfo.latestVersion} (installed: v${appVersion})`
                       : updateInfo
-                        ? `You are up to date (v${appVersion})`
-                        : `Current version: v${appVersion}`}
+                        ? `You are up to date (v${appVersion} · Build ${APP_BUILD})`
+                        : `v${appVersion} · ${t("Build")} ${APP_BUILD}`}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -763,7 +787,7 @@ export function SettingsDialog({
                   disabled={checkingUpdate || installingUpdate}
                   onClick={() => void onCheckUpdate()}
                 >
-                  {checkingUpdate ? "Checking…" : "Check now"}
+                  {checkingUpdate ? t("Checking…") : t("Check now")}
                 </Button>
                 {updateInfo?.updateAvailable && updateInfo.installerUrl && updateInfo.installerName ? (
                   <Button
@@ -771,7 +795,7 @@ export function SettingsDialog({
                     disabled={installingUpdate}
                     onClick={() => void onInstallUpdate()}
                   >
-                    {installingUpdate ? "Updating…" : "Update now"}
+                    {installingUpdate ? t("Updating…") : t("Update now")}
                   </Button>
                 ) : null}
               </div>
@@ -795,9 +819,9 @@ export function SettingsDialog({
 
           <div className="flex items-center justify-between gap-4 text-[12px]">
             <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-foreground">About RustyRAR</span>
+              <span className="font-medium text-foreground">{t("About RustyRAR")}</span>
               <span className="text-[var(--rr-text-subtle)]">
-                Version {appVersion}, Tauri v2 + Rust Edition
+                {t("Version")} {appVersion} ({t("Build")} {APP_BUILD}) · Tauri v2 + Rust Edition
               </span>
             </div>
             <a
@@ -813,7 +837,7 @@ export function SettingsDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Done
+            {t("Done")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -826,28 +850,33 @@ export function SettingsDialog({
 export function AboutDialog({
   open,
   onOpenChange,
+  language,
   appVersion,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  language: LanguageCode;
   appVersion: string;
 }) {
+  const t = (key: string) => tr(language, key);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <div className="flex flex-col items-center gap-3 pt-2 text-center">
-          <div className="flex items-center justify-center drop-shadow-[0_8px_18px_rgba(194,65,12,0.22)]">
-            <RustyRarMark size={68} />
+        <div className="flex flex-col items-center gap-3.5 pt-2 text-center">
+          <div className="flex items-center justify-center drop-shadow-[0_12px_24px_rgba(194,65,12,0.28)]">
+            <RustyRarMark size={84} />
           </div>
           <div className="flex flex-col items-center gap-1">
-            <DialogTitle className="text-[20px]">RustyRAR</DialogTitle>
-            <DialogDescription>
-              Version {appVersion} · Rust + Tauri v2 Desktop Edition
+            <DialogTitle className="text-[22px] font-bold tracking-tight">RustyRAR</DialogTitle>
+            <DialogDescription className="font-mono text-[11px]">
+              {t("Version")} {appVersion} ({t("Build")} {APP_BUILD}) · Rust + Tauri v2
             </DialogDescription>
           </div>
-          <p className="max-w-[380px] text-[12px] leading-relaxed text-[var(--rr-text-muted)]">
-            Fast, memory-safe, multi-threaded desktop archive manager with Zip-Slip sanitization,
-            AES-256 encryption, BandiZip-style Smart Extract, and native Windows Explorer integration.
+          <p className="max-w-[360px] text-[12px] leading-relaxed text-[var(--rr-text-muted)]">
+            {t(
+              "Fast, memory-safe, multi-threaded archive manager for Windows — built in Rust with AES-256 encryption, Smart Extract, and Quick Look previews.",
+            )}
           </p>
           <div className="mt-1 flex items-center gap-3 text-[12px]">
             <a
@@ -862,8 +891,10 @@ export function AboutDialog({
             <span className="text-[var(--rr-text-subtle)]">MIT License</span>
           </div>
         </div>
-        <DialogFooter>
-          <Button onClick={() => onOpenChange(false)}>Close</Button>
+        <DialogFooter className="justify-center">
+          <Button className="h-9 min-w-[120px]" onClick={() => onOpenChange(false)}>
+            {t("Close")}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -889,30 +920,34 @@ const SHORTCUT_ITEMS = [
 export function ShortcutsDialog({
   open,
   onOpenChange,
+  language,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  language: LanguageCode;
 }) {
+  const t = (key: string) => tr(language, key);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Keyboard Shortcuts</DialogTitle>
+          <DialogTitle>{t("Keyboard Shortcuts")}</DialogTitle>
           <DialogDescription>
-            Navigate archives, preview entries, and control RustyRAR quickly from your keyboard.
+            {t("Navigate archives, preview entries, and control RustyRAR quickly from your keyboard.")}
           </DialogDescription>
         </DialogHeader>
         <div className="mt-3 flex flex-col divide-y divide-[var(--rr-line)] rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-surface)]">
           {SHORTCUT_ITEMS.map(([label, keys]) => (
             <div key={label} className="flex items-center justify-between px-3 py-2 text-[12px]">
-              <span className="text-foreground">{label}</span>
+              <span className="text-foreground">{t(label)}</span>
               <Keycap>{keys}</Keycap>
             </div>
           ))}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
+            {t("Close")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -925,33 +960,36 @@ export function ShortcutsDialog({
 export function ArchiveInfoDialog({
   open,
   onOpenChange,
+  language,
   listing,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  language: LanguageCode;
   listing: ArchiveListing | null;
 }) {
   if (!listing) return null;
+  const t = (key: string) => tr(language, key);
   const savedRatio =
     listing.totalUncompressed > 0
       ? Math.max(0, Math.round((1 - listing.archiveSize / listing.totalUncompressed) * 1000) / 10)
       : 0;
 
   const rows: [string, string][] = [
-    ["Archive Name", basename(listing.archivePath)],
-    ["Format", listing.formatLabel],
-    ["Files / Folders", `${listing.entryCount} files · ${listing.folderCount} folders`],
-    ["Archive Size", formatBytes(listing.archiveSize)],
-    ["Uncompressed Size", formatBytes(listing.totalUncompressed)],
-    ["Compression Ratio", `${savedRatio.toFixed(1)}% saved`],
-    ["Encryption", listing.hasEncryptedEntries ? "Encrypted entries detected" : "None"],
+    [t("Archive Name"), basename(listing.archivePath)],
+    [t("Format"), listing.formatLabel],
+    [t("Files / Folders"), `${listing.entryCount} / ${listing.folderCount}`],
+    [t("Archive Size"), formatBytes(listing.archiveSize)],
+    [t("Uncompressed Size"), formatBytes(listing.totalUncompressed)],
+    [t("Compression Ratio"), `${savedRatio.toFixed(1)}%`],
+    [t("Encryption"), listing.hasEncryptedEntries ? t("Encrypted") : t("None")],
   ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Archive Information</DialogTitle>
+          <DialogTitle>{t("Archive Information")}</DialogTitle>
           <DialogDescription className="truncate font-mono text-[11px]">
             {listing.archivePath}
           </DialogDescription>
@@ -960,13 +998,13 @@ export function ArchiveInfoDialog({
           {rows.map(([label, value]) => (
             <div key={label} className="flex items-center justify-between gap-4 px-3 py-2 text-[12px]">
               <span className="text-[var(--rr-text-muted)]">{label}</span>
-              <span className="font-mono text-right text-foreground">{value}</span>
+              <span className="font-mono text-end text-foreground">{value}</span>
             </div>
           ))}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
+            {t("Close")}
           </Button>
         </DialogFooter>
       </DialogContent>

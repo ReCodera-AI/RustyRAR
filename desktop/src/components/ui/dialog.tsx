@@ -12,22 +12,23 @@ export const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { wide?: boolean }
 >(({ className, children, wide = false, ...props }, ref) => (
   <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay className="fixed inset-0 bg-[var(--rr-veil)] transition-opacity duration-[120ms]" />
+    <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[var(--rr-veil)] backdrop-blur-[2px] transition-opacity duration-[120ms]" />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-[var(--rr-r-12)] bg-[var(--rr-overlay)] p-5 text-foreground shadow-[var(--rr-elev-dialog)] focus-visible:outline-2 focus-visible:outline-[var(--rr-signal-line)]",
-        wide ? "w-[520px] max-w-[calc(100vw-32px)]" : "w-[420px] max-w-[calc(100vw-32px)]",
+        "fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-[var(--rr-r-12)] border border-[var(--rr-line-strong)] bg-[var(--rr-overlay)] p-5 text-foreground shadow-[var(--rr-elev-dialog)] focus-visible:outline-2 focus-visible:outline-[var(--rr-signal-line)]",
+        wide ? "w-[540px] max-w-[calc(100vw-32px)]" : "w-[430px] max-w-[calc(100vw-32px)]",
         className,
       )}
       {...props}
     >
       {children}
       <DialogPrimitive.Close
-        aria-label="Close dialog"
-        className="absolute top-3.5 right-3.5 inline-flex size-6 cursor-pointer items-center justify-center rounded-[var(--rr-r-4)] text-[var(--rr-text-subtle)] transition-colors hover:bg-[var(--rr-wash)] hover:text-foreground"
+        aria-label="Close"
+        title="Close"
+        className="absolute top-3 end-3 inline-flex size-7 cursor-pointer items-center justify-center rounded-[var(--rr-r-8)] text-[var(--rr-text-subtle)] transition-colors duration-[120ms] hover:bg-[var(--rr-close-hover-bg)] hover:text-[var(--rr-close-hover-fg)] active:scale-[0.95]"
       >
-        <X className="size-4" />
+        <X className="size-4 stroke-[2]" />
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPrimitive.Portal>
@@ -38,7 +39,7 @@ export function DialogHeader({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex flex-col gap-1 pr-6", className)} {...props} />;
+  return <div className={cn("flex flex-col gap-1 pe-8", className)} {...props} />;
 }
 
 export const DialogTitle = React.forwardRef<
@@ -47,7 +48,7 @@ export const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("text-[15px] font-semibold text-foreground", className)}
+    className={cn("text-[15px] font-semibold tracking-tight text-foreground", className)}
     {...props}
   />
 ));
@@ -59,7 +60,7 @@ export const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("text-[12px] text-[var(--rr-text-muted)]", className)}
+    className={cn("text-[12px] leading-relaxed text-[var(--rr-text-muted)]", className)}
     {...props}
   />
 ));
@@ -71,7 +72,10 @@ export function DialogFooter({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("mt-5 flex items-center justify-end gap-2", className)}
+      className={cn(
+        "mt-5 flex items-center justify-end gap-2 border-t border-[var(--rr-line)] pt-3.5",
+        className,
+      )}
       {...props}
     />
   );

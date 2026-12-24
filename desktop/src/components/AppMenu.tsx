@@ -15,6 +15,7 @@ import {
   FolderArchive,
   FolderOpen,
   FolderOutput,
+  Globe,
   HardDriveDownload,
   HelpCircle,
   Home,
@@ -36,9 +37,12 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { LANGUAGES, tr, type LanguageCode } from "@/lib/i18n";
 import type { DensityMode, ThemeMode } from "@/types/archive";
 
 export interface AppMenuProps {
+  language: LanguageCode;
+  onLanguageChange: (lang: LanguageCode) => void;
   hasOpenArchive: boolean;
   hasSelection: boolean;
   canBack: boolean;
@@ -89,238 +93,129 @@ const SUB_TRIGGER_CLS =
   "flex h-[30px] cursor-pointer items-center justify-between gap-4 rounded-[var(--rr-r-8)] px-2.5 text-[13px] font-medium outline-none select-none data-[state=open]:bg-[var(--rr-wash)] data-[highlighted]:bg-[var(--rr-wash)]";
 
 export function AppMenu(props: AppMenuProps) {
+  const { language } = props;
+  const t = (key: string) => tr(language, key);
+
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          aria-label="Open application menu"
+          aria-label={t("Menu")}
           className={cn(
             "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[var(--rr-r-8)] border border-[var(--rr-line-strong)] bg-[var(--rr-surface)] px-2.5 text-[12px] font-medium text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors duration-[120ms]",
             "hover:border-[var(--rr-signal-line)] hover:bg-[var(--rr-wash)] data-[state=open]:border-[var(--rr-signal-line)] data-[state=open]:bg-[var(--rr-signal-wash)] data-[state=open]:text-[var(--rr-signal)]",
           )}
         >
           <MenuIcon className="size-3.5 shrink-0" />
-          <span>Menu</span>
+          <span>{t("Menu")}</span>
           <ChevronDown className="size-3 shrink-0 opacity-70" />
         </button>
       </DropdownMenu.Trigger>
 
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="start" sideOffset={6} className={CONTENT_CLS}>
-          {/* 1. File (Upstream + Ours) */}
+          {/* 1. File */}
           <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger className={SUB_TRIGGER_CLS}>
               <span className="flex items-center gap-2">
                 <FolderArchive className="size-3.5 text-[var(--rr-text-muted)]" />
-                <span>File</span>
+                <span>{t("File")}</span>
               </span>
-              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)]" />
+              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)] rtl:rotate-180" />
             </DropdownMenu.SubTrigger>
             <DropdownMenu.Portal>
               <DropdownMenu.SubContent sideOffset={6} alignOffset={-4} className={CONTENT_CLS}>
-                <MenuItem
-                  icon={<FolderOpen className="size-3.5" />}
-                  label="Open Archive…"
-                  shortcut="Ctrl+O"
-                  onSelect={props.onOpenArchive}
-                />
-                <MenuItem
-                  icon={<PackagePlus className="size-3.5" />}
-                  label="Create Archive…"
-                  shortcut="Ctrl+N"
-                  onSelect={props.onCreateArchive}
-                />
+                <MenuItem icon={<FolderOpen className="size-3.5" />} label={t("Open Archive…")} shortcut="Ctrl+O" onSelect={props.onOpenArchive} />
+                <MenuItem icon={<PackagePlus className="size-3.5" />} label={t("Create Archive…")} shortcut="Ctrl+N" onSelect={props.onCreateArchive} />
                 <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
-                <MenuItem
-                  icon={<X className="size-3.5" />}
-                  label="Close Archive"
-                  disabled={!props.hasOpenArchive}
-                  onSelect={props.onCloseArchive}
-                />
+                <MenuItem icon={<X className="size-3.5" />} label={t("Close Archive")} disabled={!props.hasOpenArchive} onSelect={props.onCloseArchive} />
                 <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
-                <MenuItem
-                  icon={<LogOut className="size-3.5" />}
-                  label="Exit"
-                  shortcut="Alt+F4"
-                  onSelect={props.onExit}
-                />
+                <MenuItem icon={<LogOut className="size-3.5" />} label={t("Exit")} shortcut="Alt+F4" onSelect={props.onExit} />
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
 
-          {/* 2. Commands (Exact Upstream Menu) */}
+          {/* 2. Commands */}
           <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger className={SUB_TRIGGER_CLS}>
               <span className="flex items-center gap-2">
                 <Terminal className="size-3.5 text-[var(--rr-text-muted)]" />
-                <span>Commands</span>
+                <span>{t("Commands")}</span>
               </span>
-              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)]" />
+              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)] rtl:rotate-180" />
             </DropdownMenu.SubTrigger>
             <DropdownMenu.Portal>
               <DropdownMenu.SubContent sideOffset={6} alignOffset={-4} className={CONTENT_CLS}>
-                <MenuItem
-                  icon={<HardDriveDownload className="size-3.5" />}
-                  label="Extract Here"
-                  disabled={!props.hasOpenArchive || props.busy}
-                  onSelect={props.onExtractHere}
-                />
-                <MenuItem
-                  icon={<FolderOutput className="size-3.5" />}
-                  label="Extract to Folder"
-                  disabled={!props.hasOpenArchive || props.busy}
-                  onSelect={props.onExtractToFolder}
-                />
-                <MenuItem
-                  icon={<Sparkles className="size-3.5" />}
-                  label="Smart Extract (BandiZip-style)"
-                  disabled={!props.hasOpenArchive || props.busy}
-                  onSelect={props.onSmartExtract}
-                />
-                <MenuItem
-                  icon={<Plus className="size-3.5" />}
-                  label="Extract To…"
-                  disabled={!props.hasOpenArchive || props.busy}
-                  onSelect={props.onExtractCustom}
-                />
+                <MenuItem icon={<HardDriveDownload className="size-3.5" />} label={t("Extract Here")} disabled={!props.hasOpenArchive || props.busy} onSelect={props.onExtractHere} />
+                <MenuItem icon={<FolderOutput className="size-3.5" />} label={t("Extract to Folder")} disabled={!props.hasOpenArchive || props.busy} onSelect={props.onExtractToFolder} />
+                <MenuItem icon={<Sparkles className="size-3.5" />} label={t("Smart Extract (BandiZip-style)")} disabled={!props.hasOpenArchive || props.busy} onSelect={props.onSmartExtract} />
+                <MenuItem icon={<Plus className="size-3.5" />} label={t("Extract To…")} disabled={!props.hasOpenArchive || props.busy} onSelect={props.onExtractCustom} />
                 <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
-                <MenuItem
-                  icon={<CheckCircle2 className="size-3.5" />}
-                  label="Test Archive"
-                  disabled={!props.hasOpenArchive || props.busy}
-                  onSelect={props.onTestArchive}
-                />
-                <MenuItem
-                  icon={<Info className="size-3.5" />}
-                  label="Archive Info…"
-                  disabled={!props.hasOpenArchive}
-                  onSelect={props.onOpenArchiveInfo}
-                />
+                <MenuItem icon={<CheckCircle2 className="size-3.5" />} label={t("Test Archive")} disabled={!props.hasOpenArchive || props.busy} onSelect={props.onTestArchive} />
+                <MenuItem icon={<Info className="size-3.5" />} label={t("Archive Info…")} disabled={!props.hasOpenArchive} onSelect={props.onOpenArchiveInfo} />
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
 
-          {/* 3. Edit (Preserved from Ours) */}
+          {/* 3. Edit */}
           <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger className={SUB_TRIGGER_CLS}>
               <span className="flex items-center gap-2">
                 <Copy className="size-3.5 text-[var(--rr-text-muted)]" />
-                <span>Edit</span>
+                <span>{t("Edit")}</span>
               </span>
-              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)]" />
+              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)] rtl:rotate-180" />
             </DropdownMenu.SubTrigger>
             <DropdownMenu.Portal>
               <DropdownMenu.SubContent sideOffset={6} alignOffset={-4} className={CONTENT_CLS}>
-                <MenuItem
-                  icon={<Check className="size-3.5" />}
-                  label="Select All"
-                  shortcut="Ctrl+A"
-                  onSelect={props.onSelectAll}
-                />
-                <MenuItem
-                  icon={<X className="size-3.5" />}
-                  label="Clear Selection"
-                  shortcut="Esc"
-                  disabled={!props.hasSelection}
-                  onSelect={props.onClearSelection}
-                />
+                <MenuItem icon={<Check className="size-3.5" />} label={t("Select All")} shortcut="Ctrl+A" onSelect={props.onSelectAll} />
+                <MenuItem icon={<X className="size-3.5" />} label={t("Clear Selection")} shortcut="Esc" disabled={!props.hasSelection} onSelect={props.onClearSelection} />
                 <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
-                <MenuItem
-                  icon={<Search className="size-3.5" />}
-                  label="Filter Entries"
-                  shortcut="Ctrl+F"
-                  onSelect={props.onFocusSearch}
-                />
-                <MenuItem
-                  icon={<Copy className="size-3.5" />}
-                  label="Copy Selected Path"
-                  shortcut="Ctrl+C"
-                  disabled={!props.hasSelection}
-                  onSelect={props.onCopySelectedPath}
-                />
+                <MenuItem icon={<Search className="size-3.5" />} label={t("Filter Entries")} shortcut="Ctrl+F" onSelect={props.onFocusSearch} />
+                <MenuItem icon={<Copy className="size-3.5" />} label={t("Copy Selected Path")} shortcut="Ctrl+C" disabled={!props.hasSelection} onSelect={props.onCopySelectedPath} />
                 <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
-                <MenuItem
-                  icon={<Lock className="size-3.5" />}
-                  label="Enter Archive Password…"
-                  disabled={!props.hasOpenArchive}
-                  onSelect={props.onEnterPassword}
-                />
+                <MenuItem icon={<Lock className="size-3.5" />} label={t("Enter Archive Password…")} disabled={!props.hasOpenArchive} onSelect={props.onEnterPassword} />
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
 
-          {/* 4. Tools (Exact Upstream Menu + Quick Tools) */}
+          {/* 4. Tools */}
           <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger className={SUB_TRIGGER_CLS}>
               <span className="flex items-center gap-2">
                 <Wrench className="size-3.5 text-[var(--rr-text-muted)]" />
-                <span>Tools</span>
+                <span>{t("Tools")}</span>
               </span>
-              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)]" />
+              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)] rtl:rotate-180" />
             </DropdownMenu.SubTrigger>
             <DropdownMenu.Portal>
               <DropdownMenu.SubContent sideOffset={6} alignOffset={-4} className={CONTENT_CLS}>
-                <MenuItem
-                  icon={<Eraser className="size-3.5" />}
-                  label="Clear Current View"
-                  onSelect={props.onClearView}
-                />
-                <MenuItem
-                  icon={<Search className="size-3.5" />}
-                  label="Find / Filter Entries"
-                  shortcut="Ctrl+F"
-                  onSelect={props.onFocusSearch}
-                />
-                <MenuItem
-                  icon={<Info className="size-3.5" />}
-                  label="Archive Info…"
-                  disabled={!props.hasOpenArchive}
-                  onSelect={props.onOpenArchiveInfo}
-                />
-                <MenuItem
-                  icon={<Eye className="size-3.5" />}
-                  label="Quick Look Preview"
-                  shortcut="Space"
-                  disabled={!props.hasOpenArchive}
-                  onSelect={props.onTogglePreview}
-                />
+                <MenuItem icon={<Eraser className="size-3.5" />} label={t("Clear Current View")} onSelect={props.onClearView} />
+                <MenuItem icon={<Search className="size-3.5" />} label={t("Find / Filter Entries")} shortcut="Ctrl+F" onSelect={props.onFocusSearch} />
+                <MenuItem icon={<Info className="size-3.5" />} label={t("Archive Info…")} disabled={!props.hasOpenArchive} onSelect={props.onOpenArchiveInfo} />
+                <MenuItem icon={<Eye className="size-3.5" />} label={t("Quick Look Preview")} shortcut="Space" disabled={!props.hasOpenArchive} onSelect={props.onTogglePreview} />
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
 
-          {/* 5. View (Preserved from Ours) */}
+          {/* 5. View */}
           <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger className={SUB_TRIGGER_CLS}>
               <span className="flex items-center gap-2">
                 <Eye className="size-3.5 text-[var(--rr-text-muted)]" />
-                <span>View</span>
+                <span>{t("View")}</span>
               </span>
-              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)]" />
+              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)] rtl:rotate-180" />
             </DropdownMenu.SubTrigger>
             <DropdownMenu.Portal>
               <DropdownMenu.SubContent sideOffset={6} alignOffset={-4} className={CONTENT_CLS}>
-                <MenuItem
-                  icon={<Home className="size-3.5" />}
-                  label="Welcome Home"
-                  onSelect={props.onGoHome}
-                />
-                <MenuItem
-                  icon={<PanelLeft className="size-3.5" />}
-                  label={props.sidebarCollapsed ? "Show Sidebar" : "Hide Sidebar"}
-                  shortcut="Ctrl+B"
-                  onSelect={props.onToggleSidebar}
-                />
-                <MenuItem
-                  icon={<Eye className="size-3.5" />}
-                  label={props.previewOpen ? "Hide Preview Pane" : "Show Preview Pane"}
-                  shortcut="Space"
-                  disabled={!props.hasOpenArchive}
-                  onSelect={props.onTogglePreview}
-                />
+                <MenuItem icon={<Home className="size-3.5" />} label={t("Welcome Home")} onSelect={props.onGoHome} />
+                <MenuItem icon={<PanelLeft className="size-3.5" />} label={t(props.sidebarCollapsed ? "Show Sidebar" : "Hide Sidebar")} shortcut="Ctrl+B" onSelect={props.onToggleSidebar} />
+                <MenuItem icon={<Eye className="size-3.5" />} label={t(props.previewOpen ? "Hide Preview Pane" : "Show Preview Pane")} shortcut="Space" disabled={!props.hasOpenArchive} onSelect={props.onTogglePreview} />
                 <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
                 <DropdownMenu.Label className="px-2.5 py-1 text-[11px] font-medium text-[var(--rr-text-subtle)]">
-                  List Density
+                  {t("List Density")}
                 </DropdownMenu.Label>
                 {(
                   [
@@ -338,56 +233,33 @@ export function AppMenu(props: AppMenuProps) {
                         <span className="inline-block size-3.5" />
                       )
                     }
-                    label={label}
+                    label={t(label)}
                     onSelect={() => props.onDensityChange(d)}
                   />
                 ))}
                 <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
-                <MenuItem
-                  icon={<ArrowLeft className="size-3.5" />}
-                  label="Back"
-                  shortcut="Alt+Left"
-                  disabled={!props.canBack}
-                  onSelect={props.onBack}
-                />
-                <MenuItem
-                  icon={<ArrowRight className="size-3.5" />}
-                  label="Forward"
-                  shortcut="Alt+Right"
-                  disabled={!props.canForward}
-                  onSelect={props.onForward}
-                />
-                <MenuItem
-                  icon={<ArrowUp className="size-3.5" />}
-                  label="Up One Folder"
-                  shortcut="Backspace"
-                  disabled={!props.canUp}
-                  onSelect={props.onUp}
-                />
+                <MenuItem icon={<ArrowLeft className="size-3.5 rtl:rotate-180" />} label={t("Back")} shortcut="Alt+Left" disabled={!props.canBack} onSelect={props.onBack} />
+                <MenuItem icon={<ArrowRight className="size-3.5 rtl:rotate-180" />} label={t("Forward")} shortcut="Alt+Right" disabled={!props.canForward} onSelect={props.onForward} />
+                <MenuItem icon={<ArrowUp className="size-3.5" />} label={t("Up One Folder")} shortcut="Backspace" disabled={!props.canUp} onSelect={props.onUp} />
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
 
-          {/* 6. Options (Exact Upstream Menu) */}
+          {/* 6. Options (Settings, Theme, Language submenu matching upstream) */}
           <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger className={SUB_TRIGGER_CLS}>
               <span className="flex items-center gap-2">
                 <SlidersHorizontal className="size-3.5 text-[var(--rr-text-muted)]" />
-                <span>Options</span>
+                <span>{t("Options")}</span>
               </span>
-              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)]" />
+              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)] rtl:rotate-180" />
             </DropdownMenu.SubTrigger>
             <DropdownMenu.Portal>
               <DropdownMenu.SubContent sideOffset={6} alignOffset={-4} className={CONTENT_CLS}>
-                <MenuItem
-                  icon={<Settings className="size-3.5" />}
-                  label="Settings…"
-                  shortcut="Ctrl+,"
-                  onSelect={props.onOpenSettings}
-                />
+                <MenuItem icon={<Settings className="size-3.5" />} label={t("Settings…")} shortcut="Ctrl+," onSelect={props.onOpenSettings} />
                 <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
                 <DropdownMenu.Label className="px-2.5 py-1 text-[11px] font-medium text-[var(--rr-text-subtle)]">
-                  Theme
+                  {t("Theme")}
                 </DropdownMenu.Label>
                 {(
                   [
@@ -405,46 +277,62 @@ export function AppMenu(props: AppMenuProps) {
                         <span className="inline-block size-3.5" />
                       )
                     }
-                    label={label}
+                    label={t(label)}
                     onSelect={() => props.onThemeChange(mode)}
                   />
                 ))}
+                <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+                <DropdownMenu.Sub>
+                  <DropdownMenu.SubTrigger className={SUB_TRIGGER_CLS}>
+                    <span className="flex items-center gap-2">
+                      <Globe className="size-3.5 text-[var(--rr-text-muted)]" />
+                      <span>{t("Language:")}</span>
+                    </span>
+                    <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)] rtl:rotate-180" />
+                  </DropdownMenu.SubTrigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.SubContent sideOffset={6} alignOffset={-4} className={CONTENT_CLS}>
+                      {LANGUAGES.map((opt) => (
+                        <MenuItem
+                          key={opt.code}
+                          icon={
+                            language === opt.code ? (
+                              <Check className="size-3.5 text-[var(--rr-signal)]" />
+                            ) : (
+                              <span className="inline-block size-3.5" />
+                            )
+                          }
+                          label={opt.label}
+                          onSelect={() => props.onLanguageChange(opt.code)}
+                        />
+                      ))}
+                    </DropdownMenu.SubContent>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Sub>
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
 
           <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
 
-          {/* 7. Help (Combined Upstream + Ours) */}
+          {/* 7. Help */}
           <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger className={SUB_TRIGGER_CLS}>
               <span className="flex items-center gap-2">
                 <HelpCircle className="size-3.5 text-[var(--rr-text-muted)]" />
-                <span>Help</span>
+                <span>{t("Help")}</span>
               </span>
-              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)]" />
+              <ChevronRight className="size-3.5 text-[var(--rr-text-subtle)] rtl:rotate-180" />
             </DropdownMenu.SubTrigger>
             <DropdownMenu.Portal>
               <DropdownMenu.SubContent sideOffset={6} alignOffset={-4} className={CONTENT_CLS}>
-                <MenuItem
-                  icon={<Info className="size-3.5" />}
-                  label="About RustyRAR"
-                  onSelect={props.onOpenAbout}
-                />
-                <MenuItem
-                  icon={<Keyboard className="size-3.5" />}
-                  label="Keyboard Shortcuts"
-                  onSelect={props.onOpenShortcuts}
-                />
-                <MenuItem
-                  icon={<RefreshCw className="size-3.5" />}
-                  label="Check for Updates…"
-                  onSelect={props.onCheckUpdate}
-                />
+                <MenuItem icon={<Info className="size-3.5" />} label={t("About RustyRAR")} onSelect={props.onOpenAbout} />
+                <MenuItem icon={<Keyboard className="size-3.5" />} label={t("Keyboard Shortcuts")} onSelect={props.onOpenShortcuts} />
+                <MenuItem icon={<RefreshCw className="size-3.5" />} label={t("Check for Updates…")} onSelect={props.onCheckUpdate} />
                 <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
                 <MenuItem
                   icon={<ExternalLink className="size-3.5" />}
-                  label="GitHub Repository"
+                  label={t("GitHub Repository")}
                   onSelect={() => {
                     window.open("https://github.com/ReCodera-AI/RustyRAR", "_blank", "noopener,noreferrer");
                   }}

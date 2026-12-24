@@ -15,9 +15,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge, SimpleTooltip } from "@/components/ui/primitives";
 import { basename } from "@/lib/format";
+import { tr, type LanguageCode } from "@/lib/i18n";
 import type { ArchiveListing } from "@/types/archive";
 
 interface ToolbarProps {
+  language: LanguageCode;
   listing: ArchiveListing | null;
   archiveSubPath: string;
   diskPath: string | null;
@@ -38,6 +40,7 @@ interface ToolbarProps {
 }
 
 export function Toolbar({
+  language,
   listing,
   archiveSubPath,
   diskPath,
@@ -84,7 +87,7 @@ export function Toolbar({
                 const isLast = idx === archiveSegments.length - 1;
                 return (
                   <React.Fragment key={target}>
-                    <ChevronRight className="size-3.5 shrink-0 text-[var(--rr-text-subtle)]" />
+                    <ChevronRight className="size-3.5 shrink-0 text-[var(--rr-text-subtle)] rtl:rotate-180" />
                     <button
                       type="button"
                       onClick={() => onNavigateArchiveSubPath(target)}
@@ -109,7 +112,7 @@ export function Toolbar({
                 return (
                   <React.Fragment key={`${rebuilt}-${idx}`}>
                     {idx > 0 ? (
-                      <ChevronRight className="size-3.5 shrink-0 text-[var(--rr-text-subtle)]" />
+                      <ChevronRight className="size-3.5 shrink-0 text-[var(--rr-text-subtle)] rtl:rotate-180" />
                     ) : null}
                     <button
                       type="button"
@@ -125,7 +128,7 @@ export function Toolbar({
               })}
             </>
           ) : (
-            <span className="px-1 text-[var(--rr-text-subtle)]">No archive open</span>
+            <span className="px-1 text-[var(--rr-text-subtle)]">{tr(language, "No archive open")}</span>
           )}
         </nav>
 
@@ -135,7 +138,7 @@ export function Toolbar({
             {listing.hasEncryptedEntries ? (
               <Button variant="ghost" size="sm" onClick={onEnterPassword}>
                 <Lock data-icon="inline-start" />
-                Password
+                {tr(language, "Password")}
               </Button>
             ) : null}
           </div>
@@ -147,7 +150,7 @@ export function Toolbar({
         <div className="flex items-center gap-1.5 overflow-x-auto">
           <Button variant="outline" size="sm" onClick={onOpenArchiveDialog}>
             <FolderOpen data-icon="inline-start" />
-            Open archive
+            {tr(language, "Open archive")}
           </Button>
           <Button
             variant={listing ? "secondary" : "default"}
@@ -155,33 +158,37 @@ export function Toolbar({
             onClick={onOpenCreateDialog}
           >
             <PackagePlus data-icon="inline-start" />
-            {diskPath && selectedCount > 0 ? `Compress (${selectedCount})` : "Create archive"}
+            {diskPath && selectedCount > 0
+              ? `${tr(language, "Compress")} (${selectedCount})`
+              : tr(language, "Create archive")}
           </Button>
 
           {listing ? (
             <>
               <div className="mx-1 h-4 w-px bg-[var(--rr-line)]" />
-              <SimpleTooltip content="Smart extract: extracts here for a single root item, or into a folder for multiple items">
+              <SimpleTooltip content={tr(language, "Extract here for a single root item, or into a subfolder")}>
                 <Button variant="default" size="sm" disabled={busy} onClick={onSmartExtract}>
                   <Sparkles data-icon="inline-start" />
-                  Smart extract
+                  {tr(language, "Smart Extract")}
                 </Button>
               </SimpleTooltip>
               <Button variant="secondary" size="sm" disabled={busy} onClick={onExtractToFolder}>
                 <FolderOutput data-icon="inline-start" />
-                {selectedCount > 0 ? `Extract selected (${selectedCount})` : "Extract to folder"}
+                {selectedCount > 0
+                  ? `${tr(language, "Extract selected")} (${selectedCount})`
+                  : tr(language, "Extract to folder")}
               </Button>
               <Button variant="secondary" size="sm" disabled={busy} onClick={onExtractHere}>
                 <HardDriveDownload data-icon="inline-start" />
-                Extract here
+                {tr(language, "Extract here")}
               </Button>
               <Button variant="ghost" size="sm" disabled={busy} onClick={onExtractCustom}>
                 <Plus data-icon="inline-start" />
-                Extract to…
+                {tr(language, "Extract to…")}
               </Button>
               <Button variant="ghost" size="sm" disabled={busy} onClick={onTestArchive}>
                 <CheckCircle2 data-icon="inline-start" />
-                Test
+                {tr(language, "Test")}
               </Button>
             </>
           ) : null}
@@ -189,14 +196,14 @@ export function Toolbar({
 
         <div className="flex shrink-0 items-center gap-1.5">
           {listing ? (
-            <SimpleTooltip content="Toggle Quick Look preview (Space)">
+            <SimpleTooltip content={tr(language, "Toggle Quick Look preview (Space)")}>
               <Button
                 variant={previewOpen ? "secondary" : "ghost"}
                 size="sm"
                 onClick={onTogglePreview}
               >
                 <Eye data-icon="inline-start" />
-                Preview
+                {tr(language, "Preview")}
               </Button>
             </SimpleTooltip>
           ) : null}

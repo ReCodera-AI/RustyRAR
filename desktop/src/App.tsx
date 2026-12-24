@@ -52,6 +52,7 @@ import {
   windowControls,
 } from "@/lib/tauri";
 import { basename, dirname, formatBytes, stripArchiveExtension } from "@/lib/format";
+import { getLanguageDir, normalizeLanguage, tr, type LanguageCode } from "@/lib/i18n";
 import type {
   ArchiveEntry,
   ArchiveListing,
@@ -77,6 +78,7 @@ const RECENT_STORAGE_KEY = "rustyrar.recentArchives";
 const THEME_STORAGE_KEY = "rustyrar.theme";
 const DENSITY_STORAGE_KEY = "rustyrar.density";
 const RAR_EXE_STORAGE_KEY = "rustyrar.rarExePath";
+const LANGUAGE_STORAGE_KEY = "rustyrar.language";
 
 type PendingRetryJob =
   | {
@@ -112,6 +114,9 @@ export function App() {
     const saved = localStorage.getItem(DENSITY_STORAGE_KEY);
     if (saved === "compact" || saved === "comfortable" || saved === "standard") return saved;
     return "standard";
+  });
+  const [language, setLanguage] = useState<LanguageCode>(() => {
+    return normalizeLanguage(localStorage.getItem(LANGUAGE_STORAGE_KEY)) ?? "en";
   });
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -200,6 +205,12 @@ export function App() {
     document.documentElement.setAttribute("data-density", density);
     localStorage.setItem(DENSITY_STORAGE_KEY, density);
   }, [density]);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = getLanguageDir(language);
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  }, [language]);
 
   useEffect(() => {
     localStorage.setItem(RAR_EXE_STORAGE_KEY, rarExePath);
@@ -955,6 +966,8 @@ export function App() {
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--rr-frame)] text-foreground">
         <TitleBar
           appVersion={appVersion}
+          language={language}
+          onLanguageChange={setLanguage}
           canBack={historyIndex > 0}
           canForward={historyIndex < history.length - 1}
           canUp={canUp}
@@ -967,9 +980,9 @@ export function App() {
           searchInputRef={searchInputRef}
           theme={theme}
           onCycleTheme={cycleTheme}
-          onOpenSettings={() => setSettingsOpen(true)}
-          updateAvailableVersion={updateInfo?.updateAvailable ? updateInfo.latestVersion : null}
           menuProps={{
+            language,
+            onLanguageChange: setLanguage,
             hasOpenArchive: Boolean(listing),
             hasSelection: selectedPaths.size > 0,
             canBack: historyIndex > 0,
@@ -1044,6 +1057,7 @@ export function App() {
         />
 
         <QuickActionBar
+          language={language}
           hasOpenArchive={Boolean(listing)}
           busy={activeJobId !== null}
           hasUpdate={Boolean(updateInfo?.updateAvailable)}
@@ -1059,7 +1073,6 @@ export function App() {
             void runExtract(computeSmartExtractTarget(listing), true, archivePassword, []);
           }}
           onTest={() => void runTest()}
-          onFind={() => searchInputRef.current?.focus()}
           onInfo={() => {
             if (listing) setArchiveInfoOpen(true);
             else setAboutOpen(true);
@@ -1069,6 +1082,7 @@ export function App() {
 
         <div className="flex min-h-0 flex-1">
           <Sidebar
+            language={language}
             collapsed={sidebarCollapsed}
             onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
             quickPlaces={quickPlaces}
@@ -1087,12 +1101,13 @@ export function App() {
           <main
             className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--rr-r-paper)] bg-[var(--rr-paper)] shadow-[var(--rr-elev-paper)]"
             style={{
-              marginRight: "var(--rr-paper-gap)",
+              marginInlineEnd: "var(--rr-paper-gap)",
               marginBottom: "var(--rr-paper-gap)",
             }}
           >
             {listing || diskPath ? (
               <Toolbar
+                language={language}
                 listing={listing}
                 archiveSubPath={archiveSubPath}
                 diskPath={diskPath}
@@ -1153,6 +1168,7 @@ export function App() {
             <div className="flex min-h-0 flex-1 overflow-hidden">
               {!listing && !diskPath ? (
                 <WelcomeView
+                  language={language}
                   appVersion={appVersion}
                   recentArchives={recentArchives}
                   quickPlaces={quickPlaces}
@@ -1265,7 +1281,7 @@ export function App() {
                     ) : null}
                   </>
                 ) : (
-                  <span>Ready</span>
+                  <span>{tr(language, "Ready")}</span>
                 )}
               </div>
 
@@ -1275,7 +1291,7 @@ export function App() {
                     Archive: {formatBytes(listing.archiveSize)} · Uncompressed: {formatBytes(listing.totalUncompressed)}
                   </span>
                 ) : (
-                  <span>Drag files here to compress or extract</span>
+                  <span>{tr(language, "Drag files here to compress or extract")}</span>
                 )}
               </div>
             </footer>
@@ -1364,6 +1380,8 @@ export function App() {
         <SettingsDialog
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
+          language={language}
+          onLanguageChange={setLanguage}
           theme={theme}
           onThemeChange={setTheme}
           density={density}
@@ -1397,18 +1415,21 @@ export function App() {
         <AboutDialog
           open={aboutOpen}
           onOpenChange={setAboutOpen}
+          language={language}
           appVersion={appVersion}
         />
 
         <ArchiveInfoDialog
           open={archiveInfoOpen}
           onOpenChange={setArchiveInfoOpen}
+          language={language}
           listing={listing}
         />
 
         <ShortcutsDialog
           open={shortcutsOpen}
           onOpenChange={setShortcutsOpen}
+          language={language}
         />
       </div>
     </TooltipProvider>
