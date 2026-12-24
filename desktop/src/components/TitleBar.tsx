@@ -15,16 +15,19 @@ import {
 import { Button } from "@/components/ui/button";
 import { Keycap, SimpleTooltip } from "@/components/ui/primitives";
 import { RustyRarMark } from "@/components/FileIcons";
+import { AppMenu, type AppMenuProps } from "@/components/AppMenu";
 import { windowControls } from "@/lib/tauri";
 import type { ThemeMode } from "@/types/archive";
 
 interface TitleBarProps {
+  appVersion: string;
   canBack: boolean;
   canForward: boolean;
   canUp: boolean;
   onBack: () => void;
   onForward: () => void;
   onUp: () => void;
+  onGoHome: () => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -32,15 +35,18 @@ interface TitleBarProps {
   onCycleTheme: () => void;
   onOpenSettings: () => void;
   updateAvailableVersion?: string | null;
+  menuProps: AppMenuProps;
 }
 
 export function TitleBar({
+  appVersion,
   canBack,
   canForward,
   canUp,
   onBack,
   onForward,
   onUp,
+  onGoHome,
   searchQuery,
   onSearchChange,
   searchInputRef,
@@ -48,6 +54,7 @@ export function TitleBar({
   onCycleTheme,
   onOpenSettings,
   updateAvailableVersion,
+  menuProps,
 }: TitleBarProps) {
   const themeLabel =
     theme === "light" ? "Theme: Light" : theme === "dark" ? "Theme: Dark" : "Theme: Soft Gray";
@@ -61,16 +68,34 @@ export function TitleBar({
       }}
       className="flex h-12 shrink-0 items-center justify-between gap-3 px-2 select-none"
     >
-      {/* Left: Brand + Explorer navigation */}
-      <div className="flex items-center gap-1.5" data-tauri-drag-region>
-        <div className="flex items-center gap-2 px-2" data-tauri-drag-region>
-          <RustyRarMark size={18} />
-          <span className="text-[13px] font-semibold tracking-tight text-foreground">
-            RustyRAR
-          </span>
-        </div>
+      {/* Left: Professional Brand Identity + Distinct Menu Button + Explorer Navigation */}
+      <div className="flex items-center gap-2" data-tauri-drag-region>
+        <SimpleTooltip content="RustyRAR Home">
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="flex cursor-pointer items-center gap-2 rounded-[var(--rr-r-8)] px-2 py-1 transition-colors hover:bg-[var(--rr-wash)]"
+            aria-label="RustyRAR Home"
+          >
+            <span className="flex size-6 items-center justify-center rounded-[6px] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)]">
+              <RustyRarMark size={16} />
+            </span>
+            <span className="text-[13px] font-bold tracking-tight text-foreground">
+              RustyRAR
+            </span>
+            <span className="hidden rounded-[var(--rr-r-4)] bg-[var(--rr-wash-strong)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--rr-text-muted)] md:inline">
+              v{appVersion}
+            </span>
+          </button>
+        </SimpleTooltip>
 
-        <div className="ml-1 flex items-center gap-0.5">
+        <div className="h-4 w-px bg-[var(--rr-line-strong)]" aria-hidden="true" />
+
+        <AppMenu {...menuProps} />
+
+        <div className="h-4 w-px bg-[var(--rr-line)]" aria-hidden="true" />
+
+        <div className="flex items-center gap-0.5">
           <SimpleTooltip content="Back (Alt+Left)">
             <Button
               variant="ghost"

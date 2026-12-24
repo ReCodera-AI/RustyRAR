@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { AlertCircle, FolderPlus, Lock, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RustyRarMark } from "@/components/FileIcons";
+import { Keycap } from "@/components/ui/primitives";
 import {
   Dialog,
   DialogContent,
@@ -794,16 +796,16 @@ export function SettingsDialog({
             <div className="flex flex-col gap-0.5">
               <span className="font-medium text-foreground">About RustyRAR</span>
               <span className="text-[var(--rr-text-subtle)]">
-                Version {appVersion}, by Sujalx7
+                Version {appVersion}, Tauri v2 + Rust Edition
               </span>
             </div>
             <a
-              href="https://github.com/Sujalx77"
+              href="https://github.com/ReCodera-AI/RustyRAR"
               target="_blank"
               rel="noreferrer"
               className="font-medium text-[var(--rr-signal)] hover:underline"
             >
-              github.com/Sujalx77
+              github.com/ReCodera-AI/RustyRAR
             </a>
           </div>
         </FieldGroup>
@@ -811,6 +813,105 @@ export function SettingsDialog({
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Done
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* --- About RustyRAR Dialog --- */
+
+export function AboutDialog({
+  open,
+  onOpenChange,
+  appVersion,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  appVersion: string;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <div className="flex flex-col items-center gap-3 pt-2 text-center">
+          <div className="flex size-16 items-center justify-center rounded-[18px] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] shadow-[0_8px_24px_-12px_rgba(194,65,12,0.45)]">
+            <RustyRarMark size={42} />
+          </div>
+          <div className="flex flex-col items-center gap-1">
+            <DialogTitle className="text-[20px]">RustyRAR</DialogTitle>
+            <DialogDescription>
+              Version {appVersion} · Rust + Tauri v2 Desktop Edition
+            </DialogDescription>
+          </div>
+          <p className="max-w-[380px] text-[12px] leading-relaxed text-[var(--rr-text-muted)]">
+            Fast, memory-safe, multi-threaded desktop archive manager with Zip-Slip sanitization,
+            AES-256 encryption, BandiZip-style Smart Extract, and native Windows Explorer integration.
+          </p>
+          <div className="mt-1 flex items-center gap-3 text-[12px]">
+            <a
+              href="https://github.com/ReCodera-AI/RustyRAR"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-[var(--rr-signal)] hover:underline"
+            >
+              ReCodera-AI / RustyRAR
+            </a>
+            <span className="text-[var(--rr-text-subtle)]">·</span>
+            <span className="text-[var(--rr-text-subtle)]">MIT License</span>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button onClick={() => onOpenChange(false)}>Close</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* --- Keyboard Shortcuts Dialog --- */
+
+const SHORTCUT_ITEMS = [
+  ["Open Archive", "Ctrl+O"],
+  ["Create Archive", "Ctrl+N"],
+  ["Filter Entries", "Ctrl+F"],
+  ["Select All", "Ctrl+A"],
+  ["Copy Selected Path", "Ctrl+C"],
+  ["Toggle Sidebar", "Ctrl+B"],
+  ["Toggle Quick Look Preview", "Space"],
+  ["Open Settings", "Ctrl+,"],
+  ["Back / Forward", "Alt+Left / Alt+Right"],
+  ["Up One Folder", "Backspace"],
+  ["Clear Filter or Selection", "Esc"],
+] as const;
+
+export function ShortcutsDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Keyboard Shortcuts</DialogTitle>
+          <DialogDescription>
+            Navigate archives, preview entries, and control RustyRAR quickly from your keyboard.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="mt-3 flex flex-col divide-y divide-[var(--rr-line)] rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-surface)]">
+          {SHORTCUT_ITEMS.map(([label, keys]) => (
+            <div key={label} className="flex items-center justify-between px-3 py-2 text-[12px]">
+              <span className="text-foreground">{label}</span>
+              <Keycap>{keys}</Keycap>
+            </div>
+          ))}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Close
           </Button>
         </DialogFooter>
       </DialogContent>

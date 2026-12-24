@@ -10,12 +10,15 @@ import {
   type SortField,
 } from "@/components/ArchiveTable";
 import { PreviewPane } from "@/components/PreviewPane";
+import { WelcomeView } from "@/components/WelcomeView";
 import { OperationCenter, type ActiveJobMeta } from "@/components/OperationCenter";
 import {
+  AboutDialog,
   CreateArchiveDialog,
   ExtractDialog,
   PasswordDialog,
   SettingsDialog,
+  ShortcutsDialog,
 } from "@/components/Dialogs";
 import {
   cancelJob,
@@ -167,6 +170,8 @@ export function App() {
   const [passwordPromptErr, setPasswordPromptErr] = useState<string | null>(null);
   const [pendingPasswordTarget, setPendingPasswordTarget] = useState<PendingRetryJob | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [rarExePath, setRarExePath] = useState<string>(() => localStorage.getItem(RAR_EXE_STORAGE_KEY) ?? "");
   const [contextMenuStatus, setContextMenuStatus] = useState<ContextMenuStatus>({
     supported: false,
@@ -440,9 +445,6 @@ export function App() {
           }
         } else if (startup) {
           await openArchiveRef.current(startup);
-        } else if (places.length > 0) {
-          const downloads = places.find((p) => p.id === "downloads") ?? places[0];
-          await openDiskFolderRef.current(downloads.path);
         }
       } catch (err) {
         setActiveJobMeta(null);
@@ -715,6 +717,49 @@ export function App() {
     }
   };
 
+  const goHome = useCallback(() => {
+    setListing(null);
+    setArchiveSubPath("");
+    setArchivePassword(null);
+    setDiskPath(null);
+    setDiskItems([]);
+    setSelectedPaths(new Set());
+    setFocusedPath(null);
+    setPreviewOpen(false);
+    setPreviewEntry(null);
+    setPreviewContent(null);
+    setSearchQuery("");
+    setBannerError(null);
+  }, []);
+
+  const copySelectedPaths = useCallback(() => {
+    const items = Array.from(selectedPaths);
+    if (items.length === 0) return;
+    void navigator.clipboard?.writeText(items.join("\n"));
+  }, [selectedPaths]);
+
+  const handleOpenCreateDialog = useCallback(() => {
+    if (diskPath && selectedPaths.size > 0) {
+      setCreateInputs(Array.from(selectedPaths));
+    } else {
+      setCreateInputs([]);
+    }
+    setCreateOpen(true);
+  }, [diskPath, selectedPaths]);
+
+  const handleCheckUpdate = useCallback(async () => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const info = await checkForUpdate();
+      setUpdateInfo(info);
+    } catch (err) {
+      setUpdateError(String((err as { message?: string })?.message ?? err));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
   // Global keyboard shortcuts & Arke-style list cursor navigation
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
@@ -727,6 +772,20 @@ export function App() {
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "o") {
         ev.preventDefault();
         pickArchiveToOpen().then((p) => { if (p) void openArchive(p); });
+      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "n") {
+        ev.preventDefault();
+        handleOpenCreateDialog();
+      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "b") {
+        ev.preventDefault();
+        setSidebarCollapsed((c) => !c);
+      } else if ((ev.ctrlKey || ev.metaKey) && ev.key === ",") {
+        ev.preventDefault();
+        setSettingsOpen(true);
+      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "c" && !inInput) {
+        if (selectedPaths.size > 0) {
+          ev.preventDefault();
+          copySelectedPaths();
+        }
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a" && !inInput) {
         ev.preventDefault();
         const allPaths = listing
@@ -810,6 +869,9 @@ export function App() {
     openDiskFolder,
     goBack,
     goForward,
+    handleOpenCreateDialog,
+    copySelectedPaths,
+    selectedPaths,
   ]);
 
   const cycleTheme = () => {
@@ -889,12 +951,14 @@ export function App() {
     <TooltipProvider>
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--rr-frame)] text-foreground">
         <TitleBar
+          appVersion={appVersion}
           canBack={historyIndex > 0}
           canForward={historyIndex < history.length - 1}
           canUp={canUp}
           onBack={goBack}
           onForward={goForward}
           onUp={goUp}
+          onGoHome={goHome}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           searchInputRef={searchInputRef}
@@ -902,6 +966,73 @@ export function App() {
           onCycleTheme={cycleTheme}
           onOpenSettings={() => setSettingsOpen(true)}
           updateAvailableVersion={updateInfo?.updateAvailable ? updateInfo.latestVersion : null}
+          menuProps={{
+            hasOpenArchive: Boolean(listing),
+            hasSelection: selectedPaths.size > 0,
+            canBack: historyIndex > 0,
+            canForward: historyIndex < history.length - 1,
+            canUp,
+            busy: activeJobId !== null,
+            sidebarCollapsed,
+            previewOpen,
+            theme,
+            density,
+            onOpenArchive: () => {
+              void pickArchiveToOpen().then((p) => {
+                if (p) void openArchive(p);
+              });
+            },
+            onCreateArchive: handleOpenCreateDialog,
+            onSmartExtract: () => {
+              if (!listing) return;
+              void runExtract(computeSmartExtractTarget(listing), true, archivePassword, []);
+            },
+            onExtractToFolder: () => void runExtract({ mode: "to_folder" }),
+            onExtractHere: () => void runExtract({ mode: "here" }),
+            onExtractCustom: () => setExtractOpen(true),
+            onTestArchive: () => void runTest(),
+            onCloseArchive: goHome,
+            onOpenSettings: () => setSettingsOpen(true),
+            onExit: () => void windowControls.close(),
+            onSelectAll: () => {
+              const allPaths = listing
+                ? visibleArchiveRows.map((r) => r.entry.path)
+                : visibleDiskItems.map((d) => d.path);
+              setSelectedPaths(new Set(allPaths));
+            },
+            onClearSelection: () => setSelectedPaths(new Set()),
+            onFocusSearch: () => searchInputRef.current?.focus(),
+            onCopySelectedPath: copySelectedPaths,
+            onEnterPassword: () => {
+              if (!listing) return;
+              setPendingPasswordTarget({ kind: "open", archivePath: listing.archivePath });
+              setPasswordPromptErr(null);
+              setPasswordPromptOpen(true);
+            },
+            onGoHome: goHome,
+            onToggleSidebar: () => setSidebarCollapsed((c) => !c),
+            onTogglePreview: () => {
+              if (previewOpen) {
+                setPreviewOpen(false);
+              } else if (listing) {
+                setPreviewOpen(true);
+                const firstSel = Array.from(selectedPaths)[0];
+                const found = visibleArchiveRows.find((r) => r.entry.path === firstSel);
+                if (found) void loadPreview(found.entry);
+              }
+            },
+            onThemeChange: setTheme,
+            onDensityChange: setDensity,
+            onBack: goBack,
+            onForward: goForward,
+            onUp: goUp,
+            onOpenAbout: () => setAboutOpen(true),
+            onOpenShortcuts: () => setShortcutsOpen(true),
+            onCheckUpdate: () => {
+              setSettingsOpen(true);
+              void handleCheckUpdate();
+            },
+          }}
         />
 
         <div className="flex min-h-0 flex-1">
@@ -912,6 +1043,7 @@ export function App() {
             activeDiskPath={diskPath}
             activeArchivePath={listing?.archivePath ?? null}
             recentArchives={recentArchives}
+            onGoHome={goHome}
             onOpenDiskPlace={(p) => openDiskFolder(p)}
             onOpenArchive={(p) => openArchive(p)}
             entryFilter={entryFilter}
@@ -985,7 +1117,26 @@ export function App() {
             ) : null}
 
             <div className="flex min-h-0 flex-1 overflow-hidden">
-              <ArchiveTable
+              {!listing && !diskPath ? (
+                <WelcomeView
+                  appVersion={appVersion}
+                  recentArchives={recentArchives}
+                  quickPlaces={quickPlaces}
+                  dropHover={dropHover}
+                  onOpenArchiveDialog={() =>
+                    pickArchiveToOpen().then((p) => {
+                      if (p) void openArchive(p);
+                    })
+                  }
+                  onOpenCreateDialog={() => {
+                    setCreateInputs([]);
+                    setCreateOpen(true);
+                  }}
+                  onOpenRecentArchive={(p) => void openArchive(p)}
+                  onOpenDiskPlace={(p) => void openDiskFolder(p)}
+                />
+              ) : (
+                <ArchiveTable
                 mode={listing ? "archive" : diskPath ? "disk" : "empty"}
                 archiveRows={visibleArchiveRows}
                 diskItems={visibleDiskItems}
@@ -1035,6 +1186,7 @@ export function App() {
                 isSearchActive={searchQuery.trim().length > 0 || entryFilter !== "all"}
                 dropHover={dropHover}
               />
+              )}
 
               {listing && previewOpen ? (
                 <PreviewPane
@@ -1194,18 +1346,7 @@ export function App() {
           checkingUpdate={checkingUpdate}
           installingUpdate={installingUpdate}
           updateError={updateError}
-          onCheckUpdate={async () => {
-            setCheckingUpdate(true);
-            setUpdateError(null);
-            try {
-              const info = await checkForUpdate();
-              setUpdateInfo(info);
-            } catch (err) {
-              setUpdateError(String((err as { message?: string })?.message ?? err));
-            } finally {
-              setCheckingUpdate(false);
-            }
-          }}
+          onCheckUpdate={handleCheckUpdate}
           onInstallUpdate={async () => {
             if (!updateInfo?.installerUrl || !updateInfo.installerName) return;
             setInstallingUpdate(true);
@@ -1217,6 +1358,17 @@ export function App() {
               setInstallingUpdate(false);
             }
           }}
+        />
+
+        <AboutDialog
+          open={aboutOpen}
+          onOpenChange={setAboutOpen}
+          appVersion={appVersion}
+        />
+
+        <ShortcutsDialog
+          open={shortcutsOpen}
+          onOpenChange={setShortcutsOpen}
         />
       </div>
     </TooltipProvider>

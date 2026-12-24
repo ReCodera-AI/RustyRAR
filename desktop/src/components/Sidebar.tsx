@@ -10,6 +10,7 @@ import {
   Lock,
   Monitor,
   Layers,
+  Sparkles,
 } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ interface SidebarProps {
   activeDiskPath: string | null;
   activeArchivePath: string | null;
   recentArchives: string[];
+  onGoHome: () => void;
   onOpenDiskPlace: (path: string) => void;
   onOpenArchive: (path: string) => void;
   entryFilter: EntryFilterKind;
@@ -39,6 +41,7 @@ export function Sidebar({
   activeDiskPath,
   activeArchivePath,
   recentArchives,
+  onGoHome,
   onOpenDiskPlace,
   onOpenArchive,
   entryFilter,
@@ -88,6 +91,13 @@ export function Sidebar({
 
         {/* Quick Places */}
         <nav className="flex flex-col gap-0.5" aria-label="Quick access">
+          <SidebarItem
+            collapsed={collapsed}
+            active={!activeArchivePath && !activeDiskPath}
+            icon={<Sparkles className="size-4 shrink-0" />}
+            label="Welcome"
+            onClick={onGoHome}
+          />
           {quickPlaces.map((place) => {
             const active = !activeArchivePath && activeDiskPath === place.path;
             return (
