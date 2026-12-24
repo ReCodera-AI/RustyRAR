@@ -21,8 +21,69 @@ Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes
 </p>
 
 <p align="center">
-  <img src=".github/assets/hero.png" alt="RustyRAR browsing a ZIP archive with compression ratios, archive scope filters, split quick action bar, and modern title bar">
+  <img src=".github/assets/hero.png" alt="RustyRAR Welcome interface with Hard Refresh, Language switcher, Theme toggle, split quick action bar, and modern title bar">
 </p>
+
+## Complete Changelog & Differences vs. Original Upstream (`Sujalx77/Rustyrar`)
+
+Below is the full point-by-point list of every enhancement, upstream core merge, UI/UX redesign, fix, and engineering improvement implemented in this **ReCodera-AI / RustyRAR** edition (`v0.3.9 · Build 26122401`) compared to the original upstream project:
+
+### Architecture, Stability & Zero-Crash Runtime
+- **Kept the Tauri v2 + React desktop UI** from `v0.3.1` instead of switching to the upstream `eframe`/`egui` rewrite introduced in `v0.3.2`, preserving the modern web-grade interface, tables, tooltips, and animations.
+- **Eliminated `WebView2Loader.dll` and `libwinpthread-1.dll` launch crashes** by building with MSVC (`x86_64-pc-windows-msvc`) and statically linking `WebView2LoaderStatic.lib`.
+- **Added multi-stage WebView2 runtime fallback** at startup: bundled `webview2\` next to the executable -> per-user `%LOCALAPPDATA%\Programs\rustyrar-webview2` -> Evergreen system/user WebView2 Runtime -> Microsoft Edge browser binaries.
+- **Replaced background `powershell.exe` updater calls** with native Windows **WinHTTP (`winhttp.dll`)** HTTPS requests and direct installer launch (zero PowerShell popups or subprocess overhead), including the custom Build ID (`Build 26122401`) in the WinHTTP `User-Agent`.
+- **Added Windows startup panic hook and crash logging** writing detailed backtraces to `%LOCALAPPDATA%\RustyRAR\crash.log` with clear native message dialogs on startup errors.
+- **Added optional external `Rar.exe` integration** allowing `.rar` archive creation (including password encryption) via a user-configured or auto-detected WinRAR `Rar.exe`, without bundling proprietary binaries.
+
+### Upstream Core Merges (`v0.3.2` – `v0.3.9`)
+- **Synced version numbering to `v0.3.9`** across Cargo workspace, `desktop/package.json`, `tauri.conf.json`, and documentation, alongside a dedicated **Build ID (`26122401`)**.
+- **Ported upstream `v0.3.7` core fixes**: cooperative cancel responsiveness, 7-Zip progress tracking and timestamps, RAR DOS date/time decoding, and BandiZip-style **Smart Extract** logic.
+- **Merged upstream `v0.3.9` performance upgrades**: streaming RAR extraction (`unrar_sys = "0.5"` with `stream_callback`) and per-worker ZIP handle reuse (`map_init` in `zip_fmt.rs`).
+- **Expanded Windows Explorer integration** with a unified per-user (`HKCU`, no admin required) **RustyRAR** right-click submenu (`Open with RustyRAR`, `Extract Here`, `Extract to Folder`), **Compress with RustyRAR**, legacy flat-entry cleanup, and native **Open with…** registration.
+- **Enhanced standalone extraction box** with elapsed time, ETA, live speed, Background/Pause/Resume/Cancel controls, and automatic close countdown upon completion.
+
+### UI/UX Redesign, Title Bar, Toolbar & Dialogs
+- **Set Dark Theme as the default** on startup, alongside **Light (Classic)** and **Soft Gray** themes.
+- **Redesigned the Title Bar** with a subtle elevated gradient, a larger frameless brand logo (`26px`) with `v0.3.9` pill (tooltip showing `Build 26122401`), explorer navigation arrows, and centered `Filter entries` (`Ctrl+F`) search box.
+- **Removed duplicate Settings gear from the Title Bar** and replaced it with a **Language switcher (`Globe`)** icon plus a **Hard Refresh (`RefreshCw`, `Alt+Shift+R`)** icon alongside the **Theme** toggle.
+- **Upgraded Window Controls** (`Minimize`, `Maximize`/`Restore`, `Close`) with crisp custom SVG icons, tooltips, and theme-adaptive red hover styling on `Close`.
+- **Unified Top Menu Bar (`Menu`)** combining upstream commands and desktop tools: `File`, `Commands`, `Edit`, `Tools`, `View`, `Options` (including `Language:` submenu), and `Help`.
+- **Added Split Icon-Only Quick Action Bar** (`h-11`, `20–21px` icons, no duplicate `Find` icon): Left group (`Add`, `Open` | `Extract To`, `Smart Extract`, `Test`), Right group (`Info`, `Settings`), each with rich themed tooltips.
+- **Built Branded Welcome Screen** featuring a larger frameless `108px` logo with soft drop shadow, quick action cards (`Open Archive`, `Create Archive`, `Browse Downloads`), drag-and-drop zone, Recent Archives card, and capability badges.
+- **Added new dialogs**: `About RustyRAR` (with `Build 26122401`), `Archive Information`, and `Keyboard Shortcuts` (including `Hard Refresh` -> `Alt+Shift+R`).
+- **Polished all modal dialogs**: vertically centered button labels (`leading-none`), `backdrop-blur-[2px]`, theme-adaptive red hover on dialog `X` close buttons, and properly centered `Close` button in `AboutDialog`.
+
+### Multi-Language Support (10 Languages + Arabic RTL)
+- **Added 10 UI languages** matching upstream coverage plus Arabic: `English`, `العربية` (full **RTL** layout mirroring), `Español`, `Türkçe`, `Deutsch`, `Français`, `Português`, `Русский`, `繁體中文`, and `简体中文`.
+- **Available in two places** for quick access: the Title Bar **Globe** dropdown and **Menu -> Options -> Language:** (plus inside **Settings**).
+
+### Zone-Specific Context Menus, Hard Refresh & Recent Archives Fix
+- **Disabled the default WebView2 browser context menu** (`Back / Refresh / Save as / Print / More tools`) everywhere except editable text inputs (`INPUT`, `TEXTAREA`, `[contenteditable="true"]`).
+- **Implemented custom zone-specific Radix context menus**:
+  - **Top Bar (`TitleBar` & `QuickActionBar`)**: `Hard Refresh`, `Switch Theme`, `Toggle Sidebar`, `Minimize`, `Maximize`/`Restore`, `Settings…`, `About RustyRAR`.
+  - **Left Sidebar**: `Welcome Home`, `Open Archive…`, `Create Archive…`, `Toggle Sidebar`, `Clear Recent Archives`, `Hard Refresh`.
+  - **Recent Archive items (Sidebar & Welcome)**: `Open Archive`, `Show in Explorer`, `Copy Path`, `Remove from Recent`, `Clear All Recent Archives`.
+  - **Main Display / Welcome empty area**: `Open Archive…`, `Create Archive…`, quick `Browse` place, `Clear Recent Archives`, `Hard Refresh`, `Keyboard Shortcuts`, `Settings…`.
+  - **Archive & Disk Table**: added `Smart Extract` to archive row menu and a dedicated Display context menu on blank table space.
+- **Added Hard Refresh (`Alt+Shift+R`)** button in the Title Bar, `View -> Hard Refresh` menu item, zone context menus, and `ShortcutsDialog`; prunes dead recent archive entries and reloads interface state cleanly.
+- **Fixed stuck Recent Archives (`rustyrar-demo.zip` and deleted paths)**:
+  - Added Rust backend command `filter_existing_paths_cmd` to automatically prune non-existent archive paths on startup and Hard Refresh.
+  - Added explicit `Clear` header buttons in both Sidebar and Welcome cards, inline hover `X` remove buttons per item, item context menu actions, and `Tools -> Clear Recent Archives`.
+
+### Repository, Tooling & Release Hygiene
+- **Initialized clean Git history** with atomic conventional commits and added an MIT `LICENSE` file.
+- **Added `AGENT.md`** documenting workspace architecture and strict `dev_cache` / `Work_Space` containment policies (no hardcoded machine-specific paths).
+- **Added Title Case local dev launchers (`Run.ps1` and `Run.bat`)** linked dynamically to the external `dev_cache` for instant local previews while keeping the repository free of `target/`, `node_modules/`, `dist/`, and `.vite/` artifacts.
+- **Refreshed GitHub branding assets**: custom studio `cover.png` placed first, followed by a DPI-aware fresh Welcome `hero.png` screenshot (`1568×1010`).
+
+### Bug Fixes Summary
+- Fixed `WebView2Loader.dll` / `libwinpthread-1.dll` missing-DLL startup crashes.
+- Fixed background `powershell.exe` spawning during update checks/downloads.
+- Fixed stuck/ghost Recent Archives that could not be removed from the UI or `Tools -> Clear Current View`.
+- Fixed browser default right-click menu leaking inside the desktop window.
+- Fixed password prompt retries, navigation history stack handling, standalone auto-close timing, and Windows context menu registration cleanup.
+- Eliminated dead-code compiler warning for `APP_BUILD` in `updater.rs` (zero Rust build warnings).
 
 <div align="center">
 
