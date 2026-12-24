@@ -13,6 +13,7 @@ yarn-debug.log*
 pnpm-debug.log*
 
 # OS / Editor / Scratch
+Work_Space/
 .DS_Store
 Thumbs.db
 *.tmp
