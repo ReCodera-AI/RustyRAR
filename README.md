@@ -23,8 +23,8 @@ Written in Rust with Tauri v2, zero ads, one small installer.</p>
 
 | | Windows x64 |
 | --- | --- |
-| **Installer (Recommended)** | [RustyRAR-v0.3.1-windows-x64-setup.exe](https://github.com/Sujalx77/Rustyrar/releases/latest/download/RustyRAR-v0.3.1-windows-x64-setup.exe) |
-| **Portable Bundle** | [RustyRAR-v0.3.1-windows-x64.zip](https://github.com/Sujalx77/Rustyrar/releases/latest/download/RustyRAR-v0.3.1-windows-x64.zip) |
+| **Installer (Recommended)** | [RustyRAR-v0.3.7-windows-x64-setup.exe](https://github.com/Sujalx77/Rustyrar/releases/latest/download/RustyRAR-v0.3.7-windows-x64-setup.exe) |
+| **Portable Bundle** | [RustyRAR-v0.3.7-windows-x64.zip](https://github.com/Sujalx77/Rustyrar/releases/latest/download/RustyRAR-v0.3.7-windows-x64.zip) |
 | **GUI Binary Only** | [rustyrar-desktop.exe](https://github.com/Sujalx77/Rustyrar/releases/latest/download/rustyrar-desktop.exe) |
 | **CLI Binary Only** | [rustyrar.exe](https://github.com/Sujalx77/Rustyrar/releases/latest/download/rustyrar.exe) |
 
@@ -57,12 +57,14 @@ Right-click any archive in Windows Explorer and choose **Extract Here**, **Extra
 ## Why RustyRAR
 
 - **Clean, non-freezing UI.** Compression, extraction, previews, and integrity checks run off the UI thread with instant **Pause / Resume** and cooperative **Cancel**.
+- **Smart Extract (BandiZip-style).** Extracts directly beside the archive when it contains a single root item, or into a dedicated subfolder when it has multiple top-level entries.
+- **Zero missing DLL crashes & no background PowerShell.** Built with MSVC static WebView2Loader linking, automatic fallback to bundled `webview2\` or system Edge/WebView2, and native WinHTTP updates with zero PowerShell background processes.
 - **Built-in one-click updates.** RustyRAR checks GitHub Releases silently on startup, notifies you in the title bar when a new version is available, and updates itself in-place from **Settings -> Updates**.
 - **Supported archives only.** The disk browser hides unrelated files (images, videos, etc.) so folders stay focused on archives you can open and extract.
 - **Quick Look preview.** Inspect text, source code, images, or binary hex dumps right inside an archive before extracting.
 - **Drag and drop both ways.** Drop archives to open them, drop files/folders to compress them, or drag selected archive entries straight out to Windows Explorer.
 - **Zip-Slip protection.** Every extracted path is strictly sanitized against `..`, drive letters, UNC paths, NUL bytes, Windows reserved device names, and escaping symlinks.
-- **Native Windows shell integration.** Reversible per-user (HKCU) right-click menu entries (**Open with RustyRAR**, **Extract Here**, **Extract to Folder**, **Compress with RustyRAR**) plus registration inside Windows' native **Open with...** dialog.
+- **Native Windows shell integration.** Reversible per-user (HKCU) unified **RustyRAR** right-click submenu (**Open with RustyRAR**, **Extract Here**, **Extract to Folder**) plus **Compress with RustyRAR** and registration inside Windows' native **Open with...** dialog.
 
 ## Supported Formats
 
@@ -70,14 +72,14 @@ Right-click any archive in Windows Explorer and choose **Extract Here**, **Extra
 | --- | :---: | :---: | :---: | :---: |
 | `.zip` | Yes | Yes | Yes | Create & Extract |
 | `.7z` | Yes | Yes | Yes | Create & Extract |
-| `.rar` | Yes | Yes | Extract-only* | Extract |
+| `.rar` | Yes | Yes | Optional (`Rar.exe`)* | Create (`Rar.exe`) & Extract |
 | `.tar` | Yes | Yes | Yes | - |
 | `.tar.gz` / `.tgz` | Yes | Yes | Yes | - |
 | `.tar.zst` / `.tzst` | Yes | Yes | Yes | - |
 | `.gz` | Yes | Yes | Yes | - |
 | `.zst` | Yes | Yes | Yes | - |
 
-<sub>*RAR creation uses a proprietary format; use `.7z` or `.zip` when creating archives.</sub>
+<sub>*RAR creation uses an optional user-supplied external WinRAR `Rar.exe` configured in Settings (no proprietary code bundled); use `.7z` or `.zip` for built-in creation.</sub>
 
 ## Desktop vs CLI
 
