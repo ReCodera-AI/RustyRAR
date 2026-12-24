@@ -19,7 +19,7 @@ desktop/
 design-system/      Design tokens (MASTER.md, tokens.css, tokens.json)
 docs/               Brand guidelines
 scripts/            NSIS installer and Windows HKCU Explorer context menu scripts
-run.ps1 / run.bat   Fast local runner linked dynamically to external dev_cache
+Run.ps1 / Run.bat   Fast local runner linked dynamically to external dev_cache
 ```
 
 ### Core Engineering Guarantees
@@ -60,7 +60,7 @@ run.ps1 / run.bat   Fast local runner linked dynamically to external dev_cache
 
 ### Rule 4 — Local Preview vs. Final Release Builds
 
-- For day-to-day testing, UI reviews, and rapid iteration, use the fast local runner (`run.ps1` / `run.bat`), which connects directly to `dev_cache` and cleans up any temporary directory links automatically on exit.
+- For day-to-day testing, UI reviews, and rapid iteration, use the fast local runner (`Run.ps1` / `Run.bat`), which connects directly to `dev_cache` and cleans up any temporary directory links automatically on exit.
 - **Do not** build a final **Portable** or **Installer** `.exe` unless the user explicitly requests creating that release build.
 - Whenever a final release build is explicitly requested, ensure the generated deliverable has zero runtime dependency on `dev_cache`.
 
