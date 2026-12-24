@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TooltipProvider } from "@/components/ui/primitives";
 import { TitleBar } from "@/components/TitleBar";
+import { QuickActionBar } from "@/components/QuickActionBar";
 import { Sidebar, type EntryFilterKind } from "@/components/Sidebar";
 import { Toolbar } from "@/components/Toolbar";
 import {
@@ -14,6 +15,7 @@ import { WelcomeView } from "@/components/WelcomeView";
 import { OperationCenter, type ActiveJobMeta } from "@/components/OperationCenter";
 import {
   AboutDialog,
+  ArchiveInfoDialog,
   CreateArchiveDialog,
   ExtractDialog,
   PasswordDialog,
@@ -171,6 +173,7 @@ export function App() {
   const [pendingPasswordTarget, setPendingPasswordTarget] = useState<PendingRetryJob | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [archiveInfoOpen, setArchiveInfoOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [rarExePath, setRarExePath] = useState<string>(() => localStorage.getItem(RAR_EXE_STORAGE_KEY) ?? "");
   const [contextMenuStatus, setContextMenuStatus] = useState<ContextMenuStatus>({
@@ -178,7 +181,7 @@ export function App() {
     enabled: false,
     executable: null,
   });
-  const [appVersion, setAppVersion] = useState("0.3.7");
+  const [appVersion, setAppVersion] = useState("0.3.9");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -992,6 +995,11 @@ export function App() {
             onExtractCustom: () => setExtractOpen(true),
             onTestArchive: () => void runTest(),
             onCloseArchive: goHome,
+            onClearView: goHome,
+            onOpenArchiveInfo: () => {
+              if (listing) setArchiveInfoOpen(true);
+              else setAboutOpen(true);
+            },
             onOpenSettings: () => setSettingsOpen(true),
             onExit: () => void windowControls.close(),
             onSelectAll: () => {
@@ -1033,6 +1041,30 @@ export function App() {
               void handleCheckUpdate();
             },
           }}
+        />
+
+        <QuickActionBar
+          hasOpenArchive={Boolean(listing)}
+          busy={activeJobId !== null}
+          hasUpdate={Boolean(updateInfo?.updateAvailable)}
+          onAdd={handleOpenCreateDialog}
+          onOpen={() => {
+            void pickArchiveToOpen().then((p) => {
+              if (p) void openArchive(p);
+            });
+          }}
+          onExtractTo={() => setExtractOpen(true)}
+          onSmartExtract={() => {
+            if (!listing) return;
+            void runExtract(computeSmartExtractTarget(listing), true, archivePassword, []);
+          }}
+          onTest={() => void runTest()}
+          onFind={() => searchInputRef.current?.focus()}
+          onInfo={() => {
+            if (listing) setArchiveInfoOpen(true);
+            else setAboutOpen(true);
+          }}
+          onSettings={() => setSettingsOpen(true)}
         />
 
         <div className="flex min-h-0 flex-1">
@@ -1366,6 +1398,12 @@ export function App() {
           open={aboutOpen}
           onOpenChange={setAboutOpen}
           appVersion={appVersion}
+        />
+
+        <ArchiveInfoDialog
+          open={archiveInfoOpen}
+          onOpenChange={setArchiveInfoOpen}
+          listing={listing}
         />
 
         <ShortcutsDialog

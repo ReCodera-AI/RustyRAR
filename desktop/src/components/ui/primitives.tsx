@@ -225,23 +225,38 @@ export const TooltipProvider = TooltipPrimitive.Provider;
 
 export function SimpleTooltip({
   content,
+  description,
+  shortcut,
+  delayDuration = 350,
   children,
   side = "bottom",
 }: {
   content: string;
+  description?: string;
+  shortcut?: string;
+  delayDuration?: number;
   children: React.ReactNode;
   side?: "top" | "bottom" | "left" | "right";
 }) {
   return (
-    <TooltipPrimitive.Root delayDuration={450}>
+    <TooltipPrimitive.Root delayDuration={delayDuration}>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
           side={side}
-          sideOffset={6}
-          className="rounded-[var(--rr-r-8)] bg-[var(--rr-overlay)] px-2 py-1 text-[12px] text-foreground shadow-[var(--rr-elev-menu)]"
+          sideOffset={8}
+          className="z-50 flex max-w-[260px] flex-col gap-0.5 rounded-[var(--rr-r-8)] border border-[var(--rr-line-strong)] bg-[var(--rr-overlay)] px-2.5 py-1.5 text-[12px] text-foreground shadow-[var(--rr-elev-menu)]"
         >
-          {content}
+          <div className="flex items-center justify-between gap-2.5">
+            <span className="font-medium text-foreground">{content}</span>
+            {shortcut ? <Keycap>{shortcut}</Keycap> : null}
+          </div>
+          {description ? (
+            <span className="text-[11px] leading-snug text-[var(--rr-text-muted)]">
+              {description}
+            </span>
+          ) : null}
+          <TooltipPrimitive.Arrow className="fill-[var(--rr-overlay)]" width={10} height={5} />
         </TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>
     </TooltipPrimitive.Root>

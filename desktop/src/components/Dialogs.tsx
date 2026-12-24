@@ -36,9 +36,10 @@ import {
   pickRarExecutable,
   pickSaveArchivePath,
 } from "@/lib/tauri";
-import { basename, dirname } from "@/lib/format";
+import { basename, dirname, formatBytes } from "@/lib/format";
 import type {
   ArchiveFormat,
+  ArchiveListing,
   CompressionLevel,
   ContextMenuStatus,
   DensityMode,
@@ -906,6 +907,60 @@ export function ShortcutsDialog({
             <div key={label} className="flex items-center justify-between px-3 py-2 text-[12px]">
               <span className="text-foreground">{label}</span>
               <Keycap>{keys}</Keycap>
+            </div>
+          ))}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* --- Archive Info Dialog --- */
+
+export function ArchiveInfoDialog({
+  open,
+  onOpenChange,
+  listing,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  listing: ArchiveListing | null;
+}) {
+  if (!listing) return null;
+  const savedRatio =
+    listing.totalUncompressed > 0
+      ? Math.max(0, Math.round((1 - listing.archiveSize / listing.totalUncompressed) * 1000) / 10)
+      : 0;
+
+  const rows: [string, string][] = [
+    ["Archive Name", basename(listing.archivePath)],
+    ["Format", listing.formatLabel],
+    ["Files / Folders", `${listing.entryCount} files · ${listing.folderCount} folders`],
+    ["Archive Size", formatBytes(listing.archiveSize)],
+    ["Uncompressed Size", formatBytes(listing.totalUncompressed)],
+    ["Compression Ratio", `${savedRatio.toFixed(1)}% saved`],
+    ["Encryption", listing.hasEncryptedEntries ? "Encrypted entries detected" : "None"],
+  ];
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Archive Information</DialogTitle>
+          <DialogDescription className="truncate font-mono text-[11px]">
+            {listing.archivePath}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="mt-3 flex flex-col divide-y divide-[var(--rr-line)] rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-surface)]">
+          {rows.map(([label, value]) => (
+            <div key={label} className="flex items-center justify-between gap-4 px-3 py-2 text-[12px]">
+              <span className="text-[var(--rr-text-muted)]">{label}</span>
+              <span className="font-mono text-right text-foreground">{value}</span>
             </div>
           ))}
         </div>
