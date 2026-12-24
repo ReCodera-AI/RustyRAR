@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 const REPO_API_LATEST: &str = "https://api.github.com/repos/Sujalx77/Rustyrar/releases/latest";
 const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/Sujalx77/Rustyrar/";
+pub const APP_BUILD: &str = "26122401";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
