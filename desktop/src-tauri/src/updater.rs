@@ -166,7 +166,7 @@ mod winhttp {
         writer: &mut W,
     ) -> Result<(), String> {
         let (host, port, path) = super::parse_https_url(url)?;
-        let agent_w = to_wide("RustyRAR/0.3.7");
+        let agent_w = to_wide("RustyRAR/0.3.9");
         let host_w = to_wide(&host);
         let verb_w = to_wide("GET");
         let path_w = to_wide(&path);

@@ -3006,7 +3006,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rustyrar-cli"
-version = "0.3.7"
+version = "0.3.9"
 dependencies = [
  "clap",
  "rustyrar-core",
@@ -3015,7 +3015,7 @@ dependencies = [
 
 [[package]]
 name = "rustyrar-core"
-version = "0.3.7"
+version = "0.3.9"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3028,6 +3028,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "unrar",
+ "unrar_sys",
  "walkdir",
  "zip",
  "zstd",
@@ -3035,7 +3036,7 @@ dependencies = [
 
 [[package]]
 name = "rustyrar-desktop"
-version = "0.3.7"
+version = "0.3.9"
 dependencies = [
  "rustyrar-core",
  "serde",
