@@ -725,6 +725,17 @@ fn is_archive_file_cmd(path: String) -> bool {
     rustyrar_core::detect_format(Path::new(&path)).is_ok()
 }
 
+#[tauri::command]
+fn filter_existing_paths_cmd(paths: Vec<String>) -> Vec<String> {
+    paths
+        .into_iter()
+        .filter(|p| {
+            let trimmed = p.trim();
+            !trimmed.is_empty() && Path::new(trimmed).exists()
+        })
+        .collect()
+}
+
 #[cfg(windows)]
 fn configure_webview2_fallback() {
     if std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_some() {
@@ -901,6 +912,7 @@ pub fn run_with_action(
             set_window_mode_cmd,
             open_folder_cmd,
             is_archive_file_cmd,
+            filter_existing_paths_cmd,
         ])
         .run(tauri::generate_context!())
     {

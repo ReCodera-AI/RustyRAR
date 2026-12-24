@@ -152,6 +152,11 @@ export async function isArchiveFile(path: string): Promise<boolean> {
   return invoke<boolean>("is_archive_file_cmd", { path });
 }
 
+export async function filterExistingPaths(paths: string[]): Promise<string[]> {
+  if (!isTauriRuntime() || paths.length === 0) return paths;
+  return invoke<string[]>("filter_existing_paths_cmd", { paths });
+}
+
 export async function pickArchiveToOpen(): Promise<string | null> {
   const res = await open({
     multiple: false,
