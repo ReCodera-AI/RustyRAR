@@ -1,13 +1,18 @@
+<p align="center">
+  <img src=".github/assets/cover.png" alt="RustyRAR — Fast, memory-safe, multi-threaded desktop archive manager">
+</p>
+
 <p align="center"><img src=".github/assets/logo.png" width="104" alt="RustyRAR logo"></p>
 
 <h1 align="center">RustyRAR</h1>
 
-<p align="center"><b>A fast, memory-safe archive manager for Windows.</b><br>
-Written in Rust with Tauri v2, zero ads, one small installer.</p>
+<p align="center"><b>Fast, memory-safe, multi-threaded desktop archive manager.</b><br>
+Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes, zero background PowerShell.</p>
 
 <p align="center">
-  <a href="https://github.com/Sujalx77/Rustyrar/releases/latest"><img src="https://img.shields.io/github/v/release/Sujalx77/Rustyrar?label=version&color=c2410c" alt="Latest release"></a>
-  <a href="https://github.com/Sujalx77/Rustyrar/stargazers"><img src="https://img.shields.io/github/stars/Sujalx77/Rustyrar?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
+  <a href="https://github.com/ReCodera-AI/RustyRAR/releases/latest"><img src="https://img.shields.io/github/v/release/ReCodera-AI/RustyRAR?label=version&color=c2410c" alt="Latest release"></a>
+  <a href="https://github.com/ReCodera-AI/RustyRAR/releases"><img src="https://img.shields.io/github/downloads/ReCodera-AI/RustyRAR/total?label=downloads&color=c2410c" alt="Total downloads"></a>
+  <a href="https://github.com/ReCodera-AI/RustyRAR/stargazers"><img src="https://img.shields.io/github/stars/ReCodera-AI/RustyRAR?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/Rust-Tauri%20v2-c2410c" alt="Built with Rust and Tauri v2">
   <img src="https://img.shields.io/badge/license-MIT-c2410c" alt="MIT license">
@@ -19,21 +24,14 @@ Written in Rust with Tauri v2, zero ads, one small installer.</p>
 
 <div align="center">
 
-### Download
+### Releases & Downloads
 
-| | Windows x64 |
-| --- | --- |
-| **Installer (Recommended)** | [RustyRAR-v0.3.7-windows-x64-setup.exe](https://github.com/Sujalx77/Rustyrar/releases/latest/download/RustyRAR-v0.3.7-windows-x64-setup.exe) |
-| **Portable Bundle** | [RustyRAR-v0.3.7-windows-x64.zip](https://github.com/Sujalx77/Rustyrar/releases/latest/download/RustyRAR-v0.3.7-windows-x64.zip) |
-| **GUI Binary Only** | [rustyrar-desktop.exe](https://github.com/Sujalx77/Rustyrar/releases/latest/download/rustyrar-desktop.exe) |
-| **CLI Binary Only** | [rustyrar.exe](https://github.com/Sujalx77/Rustyrar/releases/latest/download/rustyrar.exe) |
-
-[All releases](https://github.com/Sujalx77/Rustyrar/releases) · [SHA-256 checksums](https://github.com/Sujalx77/Rustyrar/releases/latest/download/SHA256SUMS.txt)
+[All Releases](https://github.com/ReCodera-AI/RustyRAR/releases) · [Source Code](https://github.com/ReCodera-AI/RustyRAR)
 
 </div>
 
 > [!IMPORTANT]
-> RustyRAR is published only here on [GitHub Releases](https://github.com/Sujalx77/Rustyrar/releases). The installer runs per-user without requiring administrator privileges, adds Start Menu shortcuts, registers **"Open with RustyRAR"** in Windows Explorer, and supports **in-app one-click updates**.
+> RustyRAR is built with MSVC static `WebView2Loader` linking (eliminating `WebView2Loader.dll` and `libwinpthread-1.dll` launch crashes), supports bundled offline `webview2\` fallback, uses native Windows WinHTTP for updates with zero background PowerShell processes, and integrates cleanly into Windows Explorer under current user (`HKCU`) without requiring administrator privileges.
 
 <table align="center">
   <tr>
@@ -46,7 +44,7 @@ Written in Rust with Tauri v2, zero ads, one small installer.</p>
 
 ## Standalone Extraction Box
 
-Right-click any archive in Windows Explorer and choose **Extract Here**, **Extract to Folder**, or **Compress with RustyRAR** to launch a compact, WinRAR-style progress box without opening the full window — complete with **Elapsed time**, **Time left (ETA)**, live **Speed**, **Background**, **Pause / Resume**, and **Cancel**.
+Right-click any archive in Windows Explorer and choose **RustyRAR -> Extract Here**, **Extract to Folder**, or **Compress with RustyRAR** to launch a compact, WinRAR-style progress box without opening the full window — complete with **Elapsed time**, **Time left (ETA)**, live **Speed**, **Background**, **Pause / Resume**, **Cancel**, and automatic close countdown on completion.
 
 <p align="center">
   <img src=".github/assets/extract-box.png" width="44%" alt="RustyRAR standalone compact extraction progress window">
@@ -56,15 +54,14 @@ Right-click any archive in Windows Explorer and choose **Extract Here**, **Extra
 
 ## Why RustyRAR
 
-- **Clean, non-freezing UI.** Compression, extraction, previews, and integrity checks run off the UI thread with instant **Pause / Resume** and cooperative **Cancel**.
-- **Smart Extract (BandiZip-style).** Extracts directly beside the archive when it contains a single root item, or into a dedicated subfolder when it has multiple top-level entries.
-- **Zero missing DLL crashes & no background PowerShell.** Built with MSVC static WebView2Loader linking, automatic fallback to bundled `webview2\` or system Edge/WebView2, and native WinHTTP updates with zero PowerShell background processes.
-- **Built-in one-click updates.** RustyRAR checks GitHub Releases silently on startup, notifies you in the title bar when a new version is available, and updates itself in-place from **Settings -> Updates**.
-- **Supported archives only.** The disk browser hides unrelated files (images, videos, etc.) so folders stay focused on archives you can open and extract.
-- **Quick Look preview.** Inspect text, source code, images, or binary hex dumps right inside an archive before extracting.
-- **Drag and drop both ways.** Drop archives to open them, drop files/folders to compress them, or drag selected archive entries straight out to Windows Explorer.
-- **Zip-Slip protection.** Every extracted path is strictly sanitized against `..`, drive letters, UNC paths, NUL bytes, Windows reserved device names, and escaping symlinks.
-- **Native Windows shell integration.** Reversible per-user (HKCU) unified **RustyRAR** right-click submenu (**Open with RustyRAR**, **Extract Here**, **Extract to Folder**) plus **Compress with RustyRAR** and registration inside Windows' native **Open with...** dialog.
+- **Modern Dark-First Interface with Full Menu Bar.** Features a sleek dark default theme (with Light and Soft Gray options), an elevated gradient top bar with a dedicated **Menu** (`File`, `Edit`, `View`, `Help`), and a clean Welcome screen for instant access to open, create, and recent archives.
+- **Clean, Non-Freezing UI.** Compression, extraction, previews, and integrity checks run off the UI thread with instant **Pause / Resume** and immediate cooperative **Cancel** across all archive formats.
+- **Smart Extract (BandiZip-Style).** Extracts directly beside the archive when it contains a single root item, or into a dedicated subfolder when it has multiple top-level entries.
+- **Zero Missing DLL Crashes & No Background PowerShell.** Compiled with MSVC static `WebView2LoaderStatic.lib` linking, multi-stage WebView2 fallback (`webview2\` beside exe -> portable -> Evergreen -> Edge), and native WinHTTP updates.
+- **Quick Look Preview.** Inspect text, source code, images, or binary hex dumps right inside an archive before extracting.
+- **Drag and Drop Both Ways.** Drop archives to open them, drop files/folders to compress them, or drag selected archive entries straight out to Windows Explorer.
+- **Zip-Slip Protection.** Every extracted path is strictly sanitized against `..`, drive letters, UNC paths, NUL bytes, Windows reserved device names, and escaping symlinks.
+- **Native Windows Shell Integration.** Reversible per-user (`HKCU`) unified **RustyRAR** right-click submenu (**Open with RustyRAR**, **Extract Here**, **Extract to Folder**) plus **Compress with RustyRAR** and registration inside Windows' native **Open with...** dialog.
 
 ## Supported Formats
 
@@ -85,7 +82,7 @@ Right-click any archive in Windows Explorer and choose **Extract Here**, **Extra
 
 Both executables share the same Rust engine (`rustyrar-core`):
 
-- **`rustyrar-desktop.exe`** — Visual desktop explorer, preview pane, drag-and-drop, standalone extraction box, themes (Light / Dark / Soft Gray), and built-in updater.
+- **`rustyrar-desktop.exe`** — Visual desktop explorer, Welcome screen, `Menu` bar, preview pane, Smart Extract, drag-and-drop, standalone extraction box, themes (Dark / Light / Soft Gray), and built-in WinHTTP updater.
 - **`rustyrar.exe`** — Fast, zero-dependency terminal CLI for scripts and automation.
 
 ```powershell
@@ -105,31 +102,41 @@ desktop/               Tauri v2 + React + TypeScript + Tailwind + shadcn/ui + GS
 scripts/               NSIS Windows installer & HKCU context menu scripts
 design-system/         Color, spacing, and typography tokens
 docs/                  Brand guidelines
+Run.ps1 / Run.bat      Fast local dev launcher linked to external dev_cache
+AGENT.md               Project architecture and AI workflow directives
 ```
+
+## Fast Local Preview
+
+Launch the live development preview locally using the Title Case runner scripts (automatically routes heavy Rust/Node build caches to your shared `dev_cache` and keeps the repository clean):
+
+```powershell
+.\Run.ps1
+```
+
+Or double-click **`Run.bat`** from Windows Explorer.
 
 ## Building from Source
 
-Requires Windows 10/11, Rust (stable), Node.js, and optionally NSIS 3.x for the installer:
+Requires Windows 10/11, Rust (stable MSVC toolchain), Node.js, and optionally NSIS 3.x for the installer:
 
 ```powershell
 cd desktop
-npm install
+npm ci
 npm run build
 cd ..
 cargo test --workspace
 cargo build --release -p rustyrar-cli -p rustyrar-desktop
-makensis scripts\installer.nsi
 ```
 
 ## Privacy
 
-RustyRAR runs 100% offline with zero accounts, analytics, or telemetry. It connects online only to check `github.com/Sujalx77/Rustyrar/releases/latest` for updates (and to download the official installer when you click **Update now**).
+RustyRAR runs 100% offline with zero accounts, analytics, or telemetry. It connects online only via native Windows WinHTTP when checking GitHub Releases for updates (and to download the official installer when you click **Update now**).
 
 ## Acknowledgements
 
-UI structure, spacing rhythm, and surface tokens are inspired by [Arke](https://github.com/Koimsurai/Arke). Built with Rust, Tauri v2, React, Tailwind CSS, shadcn/ui, GSAP, `zip`, `flate2`, `tar`, `sevenz-rust`, `zstd`, `unrar`, and `rayon`.
+Based on the original [RustyRAR](https://github.com/Sujalx77/Rustyrar) by [Sujalx7](https://github.com/Sujalx77), with UI structure, spacing rhythm, and surface tokens inspired by [Arke](https://github.com/Koimsurai/Arke). Built with Rust, Tauri v2, React, Tailwind CSS, shadcn/ui, GSAP, `zip`, `flate2`, `tar`, `sevenz-rust`, `zstd`, `unrar`, and `rayon`.
 
-## Author & License
+## License
 
-- **Author:** [Sujalx7](https://github.com/Sujalx77)
-- **License:** MIT
+- **License:** [MIT](LICENSE)
