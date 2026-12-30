@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 const REPO_API_LATEST: &str = "https://api.github.com/repos/ReCodera-AI/RustyRAR/releases/latest";
 const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/ReCodera-AI/RustyRAR/";
-pub const APP_BUILD: &str = "26123001";
+pub const APP_BUILD: &str = "26123002";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

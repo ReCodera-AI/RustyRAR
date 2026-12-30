@@ -4,11 +4,11 @@
 
 <p align="center"><b>Fast, memory-safe, multi-threaded desktop archive manager.</b><br>
 Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes, zero background PowerShell.<br>
-<sub>Version <code>v0.3.19</code> · Build <code>26123001</code> · 11 Languages including Arabic and Persian (RTL)</sub></p>
+<sub>Version <code>v0.3.19</code> · Build <code>26123002</code> · 12 Languages including Arabic and Persian (RTL)</sub></p>
 
 <p align="center">
   <a href="https://github.com/ReCodera-AI/RustyRAR/releases/latest"><img src="https://img.shields.io/github/v/release/ReCodera-AI/RustyRAR?label=version&color=c2410c" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/build-26123001-c2410c" alt="Build 26123001">
+  <img src="https://img.shields.io/badge/build-26123002-c2410c" alt="Build 26123002">
   <a href="https://github.com/ReCodera-AI/RustyRAR/releases"><img src="https://img.shields.io/github/downloads/ReCodera-AI/RustyRAR/total?label=downloads&color=c2410c" alt="Total downloads"></a>
   <a href="https://github.com/ReCodera-AI/RustyRAR/stargazers"><img src="https://img.shields.io/github/stars/ReCodera-AI/RustyRAR?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 and 11">
@@ -26,6 +26,12 @@ Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes
 <p align="center">
   <img src=".github/assets/hero.png" alt="RustyRAR Welcome interface with Hard Refresh, Language switcher, Theme toggle, split quick action bar, and modern title bar">
 </p>
+
+## Version 0.3.19 · Build 26123002
+
+The Windows portable edition adds Polish (Polski), preview, delete and find actions. Use Ctrl+L to edit the address, Enter to navigate and Escape to cancel. Click the location history arrow for recent paths. Breadcrumbs remain available.
+
+Delete applies only to single, unencrypted ZIP archives. Confirm the selected entries and their descendants before removal. The original archive is preserved as a sibling .zip.bak file. Move that backup before another deletion.
 
 ## Version 0.3.19 · Build 26123001
 
@@ -141,7 +147,7 @@ Right-click any archive in Windows Explorer and choose **RustyRAR -> Extract Her
 
 ## Why RustyRAR
 
-- **Modern Dark-First Interface with Full Menu Bar & 11 Languages.** Features a sleek dark default theme (with Light and Soft Gray options), an elevated gradient top bar with a dedicated **Menu** (`File`, `Commands`, `Edit`, `Tools`, `View`, `Options`, `Help`), a quick language switcher supporting **10 languages** (`English`, `العربية` with full RTL, `Español`, `Türkçe`, `Deutsch`, `Français`, `Português`, `Русский`, `繁體中文`, `简体中文`), a split icon-only action toolbar with rich tooltips, and a clean Welcome screen.
+- **Modern Dark-First Interface with Full Menu Bar & 12 Languages.** Features a sleek dark default theme (with Light and Soft Gray options), an elevated gradient top bar with a dedicated **Menu** (`File`, `Commands`, `Edit`, `Tools`, `View`, `Options`, `Help`), a quick language switcher supporting **10 languages** (`English`, `العربية` with full RTL, `Español`, `Türkçe`, `Deutsch`, `Français`, `Português`, `Русский`, `繁體中文`, `简体中文`), a split icon-only action toolbar with rich tooltips, and a clean Welcome screen.
 - **Clean, Non-Freezing UI.** Compression, extraction, previews, and integrity checks run off the UI thread with instant **Pause / Resume** and immediate cooperative **Cancel** across all archive formats.
 - **Smart Extract (BandiZip-Style).** Extracts directly beside the archive when it contains a single root item, or into a dedicated subfolder when it has multiple top-level entries.
 - **Zero Missing DLL Crashes & No Background PowerShell.** Compiled with MSVC static `WebView2LoaderStatic.lib` linking, multi-stage WebView2 fallback (`webview2\` beside exe -> portable -> Evergreen -> Edge), and native WinHTTP updates.
