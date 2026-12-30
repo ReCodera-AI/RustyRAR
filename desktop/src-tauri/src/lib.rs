@@ -451,6 +451,20 @@ fn create_rar_external(
 }
 
 #[tauri::command]
+async fn delete_zip_entries_cmd(
+    archive_path: String,
+    entries: Vec<String>,
+    expected_size: u64,
+    expected_count: usize,
+) -> Result<(), CommandError> {
+    tokio::task::spawn_blocking(move || {
+        rustyrar_core::formats::zip_utf8::delete_zip_entries(
+            Path::new(&archive_path), &entries, expected_size, expected_count,
+        ).map_err(CommandError::from)
+    }).await.map_err(|e| CommandError { code: "join_error".into(), message: e.to_string() })?
+}
+
+#[tauri::command]
 fn start_add_cmd(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -1006,6 +1020,7 @@ pub fn run_with_action(
             start_extract_cmd,
             start_create_cmd,
             start_add_cmd,
+            delete_zip_entries_cmd,
             start_test_cmd,
             detect_rar_exe_cmd,
             cancel_job_cmd,

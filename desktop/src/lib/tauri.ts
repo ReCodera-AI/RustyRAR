@@ -79,6 +79,13 @@ export async function detectRarExe(): Promise<string | null> {
   return invoke<string | null>("detect_rar_exe_cmd");
 }
 
+export function deleteZipEntries(listing: ArchiveListing, entries: string[]): Promise<void> {
+  return invoke("delete_zip_entries_cmd", {
+    archivePath: listing.archivePath, entries,
+    expectedSize: listing.archiveSize, expectedCount: listing.entries.length,
+  });
+}
+
 export async function startAddEntries(archivePath: string, inputs: string[]): Promise<number> {
   return invoke<number>("start_add_cmd", { archivePath, inputs });
 }
