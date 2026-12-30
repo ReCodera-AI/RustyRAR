@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-const REPO_API_LATEST: &str = "https://api.github.com/repos/Sujalx77/Rustyrar/releases/latest";
-const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/Sujalx77/Rustyrar/";
+const REPO_API_LATEST: &str = "https://api.github.com/repos/ReCodera-AI/RustyRAR/releases/latest";
+const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/ReCodera-AI/RustyRAR/";
 /// Asset that holds the SHA-256 of every file in the release.
 const CHECKSUMS_ASSET: &str = "sha256sums.txt";
 
@@ -84,7 +84,7 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
     let latest_version = tag.trim_start_matches('v').trim_start_matches('V').to_owned();
     let release_url = json["html_url"]
         .as_str()
-        .unwrap_or("https://github.com/Sujalx77/Rustyrar/releases")
+        .unwrap_or("https://github.com/ReCodera-AI/RustyRAR/releases")
         .to_owned();
     let notes = json["body"].as_str().unwrap_or("").trim().to_owned();
 
@@ -131,7 +131,7 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
         current_version: current_version().to_owned(),
         latest_version: current_version().to_owned(),
         update_available: false,
-        release_url: "https://github.com/Sujalx77/Rustyrar/releases".to_owned(),
+        release_url: "https://github.com/ReCodera-AI/RustyRAR/releases".to_owned(),
         notes: String::new(),
         installer_url: None,
         installer_name: None,

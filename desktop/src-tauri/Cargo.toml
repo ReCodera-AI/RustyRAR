@@ -27,3 +27,4 @@ tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+sha2 = "0.10"

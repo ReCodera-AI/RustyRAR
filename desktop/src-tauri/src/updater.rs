@@ -1,9 +1,9 @@
 use serde::Serialize;
 use std::path::PathBuf;
 
-const REPO_API_LATEST: &str = "https://api.github.com/repos/Sujalx77/Rustyrar/releases/latest";
-const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/Sujalx77/Rustyrar/";
-pub const APP_BUILD: &str = "26122402";
+const REPO_API_LATEST: &str = "https://api.github.com/repos/ReCodera-AI/RustyRAR/releases/latest";
+const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/ReCodera-AI/RustyRAR/";
+pub const APP_BUILD: &str = "26123001";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,6 +16,7 @@ pub struct UpdateInfo {
     pub installer_url: Option<String>,
     pub installer_name: Option<String>,
     pub installer_size: Option<u64>,
+    pub installer_digest: Option<String>,
 }
 
 pub fn current_version() -> &'static str {
@@ -327,13 +328,14 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
     let latest_version = tag.trim_start_matches('v').trim_start_matches('V').to_owned();
     let release_url = json["html_url"]
         .as_str()
-        .unwrap_or("https://github.com/Sujalx77/Rustyrar/releases")
+        .unwrap_or("https://github.com/ReCodera-AI/RustyRAR/releases")
         .to_owned();
     let notes = json["body"].as_str().unwrap_or("").trim().to_owned();
 
     let mut installer_url = None;
     let mut installer_name = None;
     let mut installer_size = None;
+    let mut installer_digest = None;
     if let Some(assets) = json["assets"].as_array() {
         for a in assets {
             if let Some(name) = a["name"].as_str() {
@@ -343,6 +345,7 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
                         installer_url = Some(url.to_owned());
                         installer_name = Some(name.to_owned());
                         installer_size = a["size"].as_u64();
+                        installer_digest = a["digest"].as_str().map(str::to_owned);
                         break;
                     }
                 }
@@ -362,6 +365,7 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
         installer_url,
         installer_name,
         installer_size,
+        installer_digest,
     })
 }
 
@@ -371,11 +375,12 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
         current_version: current_version().to_owned(),
         latest_version: current_version().to_owned(),
         update_available: false,
-        release_url: "https://github.com/Sujalx77/Rustyrar/releases".to_owned(),
+        release_url: "https://github.com/ReCodera-AI/RustyRAR/releases".to_owned(),
         notes: String::new(),
         installer_url: None,
         installer_name: None,
         installer_size: None,
+        installer_digest: None,
     })
 }
 
@@ -393,23 +398,40 @@ pub fn download_and_launch_installer(
         .filter(|n| n.to_lowercase().ends_with(".exe"))
         .ok_or_else(|| "invalid installer filename".to_owned())?;
 
-    let temp_path = std::env::temp_dir().join(&safe_name);
-    {
-        let file = std::fs::File::create(&temp_path)
-            .map_err(|e| format!("failed to create temp installer file: {e}"))?;
-        let mut writer = std::io::BufWriter::new(file);
-        winhttp::https_get_to_writer(
-            installer_url,
-            None,
-            180_000,
-            256 * 1024 * 1024,
-            &mut writer,
-        )?;
-    }
+    use sha2::{Digest, Sha256};
+    use std::io::{Seek, Write};
 
-    // Launch the installer directly without spawning PowerShell.
-    std::process::Command::new(&temp_path)
-        .arg("/S")
+    // Fetch trusted metadata independently of the frontend request.
+    let latest = check_for_update()?;
+    if latest.installer_url.as_deref() != Some(installer_url)
+        || latest.installer_name.as_deref() != Some(&safe_name)
+        || !latest.update_available
+    {
+        return Err("The selected installer is no longer the latest update.".into());
+    }
+    let expected = latest.installer_digest.as_deref()
+        .and_then(|digest| digest.strip_prefix("sha256:"))
+        .ok_or("Missing SHA-256 digest for the installer.")?;
+    let folder = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+        .ok_or("Cannot locate the local application data folder.")?
+        .join("RustyRAR").join("Updates");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let mut download = tempfile::Builder::new().suffix(".exe")
+        .tempfile_in(&folder).map_err(|e| e.to_string())?;
+    {
+        let mut writer = std::io::BufWriter::new(download.as_file_mut());
+        winhttp::https_get_to_writer(installer_url, None, 180_000, 256 * 1024 * 1024, &mut writer)?;
+        writer.flush().map_err(|e| e.to_string())?;
+    }
+    let mut hash = Sha256::new();
+    download.rewind().map_err(|e| e.to_string())?;
+    std::io::copy(&mut download, &mut hash).map_err(|e| e.to_string())?;
+    if format!("{:x}", hash.finalize()) != expected {
+        return Err("Installer checksum mismatch.".into());
+    }
+    let path = folder.join(safe_name);
+    drop(download.persist(&path).map_err(|e| e.to_string())?);
+    std::process::Command::new(path)
         .spawn()
         .map_err(|e| format!("failed to launch installer: {e}"))?;
 
@@ -438,7 +460,7 @@ mod tests {
         let (host, port, path) = parse_https_url(REPO_API_LATEST).unwrap();
         assert_eq!(host, "api.github.com");
         assert_eq!(port, 443);
-        assert_eq!(path, "/repos/Sujalx77/Rustyrar/releases/latest");
+        assert_eq!(path, "/repos/ReCodera-AI/RustyRAR/releases/latest");
         assert!(parse_https_url("http://example.com").is_err());
     }
 }
