@@ -63,6 +63,8 @@ export function stripArchiveExtension(fileName: string): string {
     ".tar.zst",
     ".tgz",
     ".tzst",
+    ".001",
+    ".r00",
     ".zip",
     ".7z",
     ".rar",

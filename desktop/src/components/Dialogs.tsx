@@ -64,6 +64,7 @@ interface CreateArchiveDialogProps {
     level: CompressionLevel;
     password: string | null;
     threads: number;
+    volumeSize?: number;
   }) => void;
 }
 
@@ -92,6 +93,7 @@ export function CreateArchiveDialog({
   const [outputPath, setOutputPath] = useState<string>("");
   const [encrypt, setEncrypt] = useState(false);
   const [password, setPassword] = useState("");
+  const [partSize, setPartSize] = useState("");
   const [threads, setThreads] = useState<string>("0");
   const [err, setErr] = useState<string | null>(null);
 
@@ -168,6 +170,7 @@ export function CreateArchiveDialog({
       format,
       level,
       password: encrypt && supportsEncryption ? password : null,
+      volumeSize: format !== "rar" && partSize ? Number(partSize) * 1048576 : undefined,
       threads: Math.max(0, Number.parseInt(threads, 10) || 0),
     });
     onOpenChange(false);
@@ -254,7 +257,9 @@ export function CreateArchiveDialog({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="store">Store (fastest, 0%)</SelectItem>
+                      <SelectItem value="store">
+                        {format === "seven_z" ? "Store (fastest, minimal)" : "Store (fastest, 0%)"}
+                      </SelectItem>
                       <SelectItem value="fast">Fast</SelectItem>
                       <SelectItem value="normal">Normal</SelectItem>
                       <SelectItem value="maximum">Maximum</SelectItem>
@@ -334,6 +339,15 @@ export function CreateArchiveDialog({
                 />
               </Field>
             </div>
+
+            {format !== "rar" && (
+              <Field>
+                <FieldLabel htmlFor="part-size">Split into volumes (MiB)</FieldLabel>
+                <Input id="part-size" type="number" min={1} max={1048576}
+                  placeholder="Leave blank for one file" value={partSize}
+                  onChange={(e) => setPartSize(e.target.value)} />
+              </Field>
+            )}
 
             {encrypt && supportsEncryption ? (
               <Field>
@@ -576,6 +590,8 @@ interface SettingsDialogProps {
   onRarExePathChange: (path: string) => void;
   contextMenuStatus: ContextMenuStatus;
   onToggleContextMenu: (enable: boolean) => Promise<void>;
+  quickCloseDelay: number;
+  onQuickCloseDelayChange: (secs: number) => void;
   appVersion: string;
   updateInfo: UpdateInfo | null;
   checkingUpdate: boolean;
@@ -598,6 +614,8 @@ export function SettingsDialog({
   onRarExePathChange,
   contextMenuStatus,
   onToggleContextMenu,
+  quickCloseDelay,
+  onQuickCloseDelayChange,
   appVersion,
   updateInfo,
   checkingUpdate,
@@ -762,6 +780,41 @@ export function SettingsDialog({
               <span className="mt-1 text-[11px] text-[var(--rr-text-subtle)]">{rarStatus}</span>
             ) : null}
           </Field>
+          <Field orientation="horizontal">
+            <div className="flex flex-col pr-4">
+              <FieldLabel>{t("Close when done")}</FieldLabel>
+              <FieldDescription>
+                {t("In standalone mode, close the window automatically after a successful operation.")}
+              </FieldDescription>
+            </div>
+            <Switch
+              checked={quickCloseDelay > 0}
+              onCheckedChange={(checked) => {
+                onQuickCloseDelayChange(checked ? (quickCloseDelay > 0 ? quickCloseDelay : 3) : 0);
+              }}
+              aria-label="Close when done"
+            />
+          </Field>
+          {quickCloseDelay > 0 ? (
+            <Field>
+              <FieldLabel htmlFor="settings-close-delay">{t("Countdown delay")}</FieldLabel>
+              <Select
+                value={String(quickCloseDelay)}
+                onValueChange={(v) => onQuickCloseDelayChange(Number(v))}
+              >
+                <SelectTrigger id="settings-close-delay" aria-label="Countdown delay">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="1">1 s</SelectItem>
+                    <SelectItem value="3">3 s</SelectItem>
+                    <SelectItem value="5">5 s</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : null}
 
           <Separator className="my-1" />
 

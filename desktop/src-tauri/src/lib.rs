@@ -4,9 +4,9 @@ mod updater;
 use context_menu::ContextMenuStatus;
 use updater::UpdateInfo;
 use rustyrar_core::{
-    ArchiveFormat, ArchiveListing, CancelToken, CompressionLevel, CreateOptions, ExtractOptions,
-    ExtractTarget, OperationSummary, PreviewContent, ProgressEvent, ProgressTracker,
-    RustyRarError, TestSummary, create_archive, extract_archive, list_archive, preview_entry,
+    ArchiveFormat, ArchiveListing, CancelToken, CompressionLevel, CreateOptions, ExtractOptions, ExtractTarget,
+    NameEncoding, OperationSummary, PreviewContent, ProgressEvent, ProgressTracker, RustyRarError,
+    TestSummary, add_entries_to_archive, create_archive, extract_archive, list_archive, preview_entry,
     test_archive,
 };
 use serde::Serialize;
@@ -133,6 +133,51 @@ fn get_startup_action(state: State<'_, AppState>) -> Option<StartupAction> {
         .lock()
         .ok()
         .and_then(|g| g.clone())
+}
+
+/// Path of the shared native settings file (same as rustyrar-native).
+fn settings_file() -> Option<std::path::PathBuf> {
+    #[cfg(windows)]
+    {
+        return std::env::var_os("LOCALAPPDATA")
+            .map(|b| std::path::PathBuf::from(b).join("RustyRAR").join("native_settings.json"));
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+            return Some(std::path::PathBuf::from(xdg).join("rustyrar").join("native_settings.json"));
+        }
+        return std::env::var_os("HOME")
+            .map(|h| std::path::PathBuf::from(h).join(".config").join("rustyrar").join("native_settings.json"));
+    }
+}
+
+#[tauri::command]
+fn get_quick_close_delay() -> u64 {
+    settings_file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|txt| serde_json::from_str::<serde_json::Value>(&txt).ok())
+        .and_then(|v| v.get("quick_close_delay_secs").and_then(|x| x.as_u64()))
+        .unwrap_or(3)
+}
+
+#[tauri::command]
+fn set_quick_close_delay(secs: u64) {
+    if let Some(p) = settings_file() {
+        if let Some(parent) = p.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let mut obj = settings_file()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|txt| serde_json::from_str::<serde_json::Value>(&txt).ok())
+            .unwrap_or_else(|| serde_json::Value::Object(serde_json::Map::new()));
+        if let Some(map) = obj.as_object_mut() {
+            map.insert("quick_close_delay_secs".to_owned(), serde_json::json!(secs));
+        }
+        if let Ok(s) = serde_json::to_string_pretty(&obj) {
+            let _ = std::fs::write(p, s);
+        }
+    }
 }
 
 #[tauri::command]
@@ -399,8 +444,58 @@ fn create_rar_external(
         files_processed: options.inputs.len() as u64,
         bytes_processed: bytes,
         elapsed_ms: snap.elapsed_ms,
+        volume_count: 1,
+        unmarked_files: 0,
         average_speed_mb_s: snap.speed_mb_s,
     })
+}
+
+#[tauri::command]
+fn start_add_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    archive_path: String,
+    inputs: Vec<String>,
+) -> Result<u64, CommandError> {
+    if inputs.is_empty() {
+        return Err(CommandError {
+            code: "invalid_input".to_owned(),
+            message: "at least one file or folder is required".to_owned(),
+        });
+    }
+    let job_id = state.next_job_id.fetch_add(1, Ordering::SeqCst) + 1;
+    let cancel = CancelToken::new();
+    let app_ev = app.clone();
+    let tracker = Arc::new(ProgressTracker::new("add", 0, 0, move |progress| {
+        let _ = app_ev.emit(
+            "rustyrar://progress",
+            JobProgressPayload { job_id, progress },
+        );
+    }));
+    if let Ok(mut jobs) = state.active_jobs.lock() {
+        jobs.insert(
+            job_id,
+            ActiveJob {
+                cancel: cancel.clone(),
+                tracker: Arc::clone(&tracker),
+            },
+        );
+    }
+
+    let app_clone = app.clone();
+    let inputs_owned: Vec<PathBuf> = inputs.into_iter().map(PathBuf::from).collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = add_entries_to_archive(
+            Path::new(&archive_path),
+            &inputs_owned,
+            CompressionLevel::Normal,
+            &tracker,
+            &cancel,
+        );
+        finish_job(&app_clone, job_id, result.map(|s| (Some(s), None)));
+    });
+
+    Ok(job_id)
 }
 
 #[tauri::command]
@@ -542,6 +637,7 @@ async fn prepare_drag_out_cmd(
             password,
             selected_entries: entries.clone(),
             overwrite: true,
+            name_encoding: NameEncoding::Auto,
         };
         let tracker = ProgressTracker::noop("drag-extract");
         let cancel = CancelToken::new();
@@ -684,7 +780,7 @@ async fn install_update_cmd(
     .await
     .map_err(|e| e.to_string())??;
 
-    // Exit cleanly so the silent installer can replace the binaries in-place.
+    // Exit cleanly so the installer can replace the binaries in-place.
     app.exit(0);
     Ok(())
 }
@@ -903,10 +999,13 @@ pub fn run_with_action(
         .invoke_handler(tauri::generate_handler![
             get_startup_archive,
             get_startup_action,
+            get_quick_close_delay,
+            set_quick_close_delay,
             list_archive_cmd,
             preview_entry_cmd,
             start_extract_cmd,
             start_create_cmd,
+            start_add_cmd,
             start_test_cmd,
             detect_rar_exe_cmd,
             cancel_job_cmd,

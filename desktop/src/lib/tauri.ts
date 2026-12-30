@@ -31,6 +31,16 @@ export async function getStartupAction(): Promise<StartupAction | null> {
   return invoke<StartupAction | null>("get_startup_action");
 }
 
+export async function getQuickCloseDelay(): Promise<number> {
+  if (!isTauriRuntime()) return 3;
+  return invoke<number>("get_quick_close_delay");
+}
+
+export async function setQuickCloseDelay(secs: number): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("set_quick_close_delay", { secs });
+}
+
 export async function listArchive(path: string, password?: string | null): Promise<ArchiveListing> {
   return invoke<ArchiveListing>("list_archive_cmd", {
     path,
@@ -67,6 +77,10 @@ export async function startCreate(
 export async function detectRarExe(): Promise<string | null> {
   if (!isTauriRuntime()) return null;
   return invoke<string | null>("detect_rar_exe_cmd");
+}
+
+export async function startAddEntries(archivePath: string, inputs: string[]): Promise<number> {
+  return invoke<number>("start_add_cmd", { archivePath, inputs });
 }
 
 export async function startTest(archivePath: string, password?: string | null): Promise<number> {
@@ -125,7 +139,7 @@ export async function setContextMenuEnabled(enabled: boolean): Promise<ContextMe
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "0.3.9";
+  if (!isTauriRuntime()) return "0.3.19";
   return invoke<string>("get_app_version_cmd");
 }
 
@@ -164,7 +178,7 @@ export async function pickArchiveToOpen(): Promise<string | null> {
     filters: [
       {
         name: "Archives",
-        extensions: ["zip", "rar", "7z", "tar", "gz", "tgz", "zst", "zstd", "tzst"],
+        extensions: ["zip", "rar", "7z", "tar", "gz", "tgz", "zst", "zstd", "tzst", "001", "r00"],
       },
     ],
   });

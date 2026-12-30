@@ -30,6 +30,8 @@ import {
   getAppVersion,
   getContextMenuStatus,
   getQuickPlaces,
+  getQuickCloseDelay,
+  setQuickCloseDelay,
   getStartupAction,
   getStartupArchive,
   installUpdate,
@@ -47,6 +49,7 @@ import {
   setContextMenuEnabled,
   setJobPaused,
   setWindowMode,
+  startAddEntries,
   startCreate,
   startExtract,
   startTest,
@@ -162,13 +165,18 @@ export function App() {
   const [activeJobMeta, setActiveJobMeta] = useState<ActiveJobMeta | null>(null);
   const [lastJobMeta, setLastJobMeta] = useState<ActiveJobMeta | null>(null);
   const [standaloneMode, setStandaloneMode] = useState(false);
+  const [quickCloseDelay, setQuickCloseDelayState] = useState(3);
+
   const [jobInBackground, setJobInBackground] = useState(false);
   const [jobProgress, setJobProgress] = useState<ProgressEvent | null>(null);
   const [lastOutcome, setLastOutcome] = useState<JobFinishedPayload | null>(null);
+
   const pendingActionRef = useRef<string | null>(null);
   const startupStartedRef = useRef(false);
   const activeJobRetryRef = useRef<PendingRetryJob | null>(null);
   const historyIndexRef = useRef(-1);
+  const activeArchiveRef = useRef<string | null>(null);
+  const listingRef = useRef<ArchiveListing | null>(null);
 
   // Dialogs
   const [createOpen, setCreateOpen] = useState(false);
@@ -187,7 +195,7 @@ export function App() {
     enabled: false,
     executable: null,
   });
-  const [appVersion, setAppVersion] = useState("0.3.9");
+  const [appVersion, setAppVersion] = useState("0.3.19");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -220,6 +228,10 @@ export function App() {
   useEffect(() => {
     historyIndexRef.current = historyIndex;
   }, [historyIndex]);
+
+  useEffect(() => {
+    listingRef.current = listing;
+  }, [listing]);
 
   const recordRecentArchive = useCallback((path: string) => {
     setRecentArchives((prev) => {
@@ -379,7 +391,12 @@ export function App() {
         setJobInBackground(false);
         setJobProgress(null);
         setLastOutcome(payload);
-        if (payload.ok && payload.summary && pendingActionRef.current === "open_created") {
+        if (!payload.ok) pendingActionRef.current = null;
+        if (payload.ok && pendingActionRef.current === "added") {
+          pendingActionRef.current = null;
+          const p = activeArchiveRef.current;
+          if (p) void openArchiveRef.current(p, null, false);
+        } else if (payload.ok && payload.summary && pendingActionRef.current === "open_created") {
           pendingActionRef.current = null;
           void openArchiveRef.current(payload.summary.outputPath);
         } else if (!payload.ok && (payload.errorCode === "password_required" || payload.errorCode === "invalid_password")) {
@@ -407,8 +424,32 @@ export function App() {
         setDropHover(false);
         if (type !== "drop" || paths.length === 0) return;
 
-        if (paths.length === 1 && (await isArchiveFile(paths[0]))) {
-          await openArchiveRef.current(paths[0]);
+        const archivePaths: string[] = [];
+        const filePaths: string[] = [];
+        for (const p of paths) {
+          if (await isArchiveFile(p)) {
+            archivePaths.push(p);
+          } else {
+            filePaths.push(p);
+          }
+        }
+
+        if (archivePaths.length > 0) {
+          await openArchiveRef.current(archivePaths[0]);
+          return;
+        }
+        if (filePaths.length === 0) return;
+
+        const current = listingRef.current;
+        if (current && (current.format === "zip" || current.format === "seven_z")) {
+          const label = basename(current.archivePath);
+          if (
+            window.confirm(
+              `Add ${filePaths.length} item${filePaths.length === 1 ? "" : "s"} to ${label}?`,
+            )
+          ) {
+            await handleAddEntries(filePaths);
+          }
         } else {
           setCreateInputs(paths);
           setCreateOpen(true);
@@ -424,13 +465,14 @@ export function App() {
       startupStartedRef.current = true;
 
       try {
-        const [places, startup, startupAction, ctx, ver, detectedRar] = await Promise.all([
+        const [places, startup, startupAction, ctx, ver, detectedRar, delay] = await Promise.all([
           getQuickPlaces(),
           getStartupArchive(),
           getStartupAction(),
           getContextMenuStatus(),
           getAppVersion(),
           detectRarExe(),
+          getQuickCloseDelay(),
         ]);
         if (disposed) return;
         setQuickPlaces(places);
@@ -457,6 +499,7 @@ export function App() {
         } catch {
           // Ignore malformed storage
         }
+        setQuickCloseDelayState(delay);
 
         // Silent background update check (fails quietly when offline)
         void checkForUpdate()
@@ -788,6 +831,11 @@ export function App() {
   ) => {
     const archivePath = archivePathOverride ?? listing?.archivePath;
     if (!archivePath) return;
+    if (listing && listing.archivePath === archivePath &&
+        listing.totalUncompressed >= 100 * 1024 * 1024 &&
+        listing.totalUncompressed >= Math.max(1, listing.archiveSize) * 100 &&
+        !window.confirm("This archive expands to " + formatBytes(listing.totalUncompressed) +
+          ". Its high compression ratio may exhaust disk space. Continue extracting?")) return;
     setLastOutcome(null);
     setBannerError(null);
     try {
@@ -843,6 +891,28 @@ export function App() {
       setActiveJobId(jobId);
     } catch (err) {
       setActiveJobMeta(null);
+      setBannerError(String((err as { message?: string })?.message ?? err));
+    }
+  };
+
+  const handleAddEntries = async (inputs: string[]) => {
+    const current = listingRef.current;
+    if (!current || inputs.length === 0) return;
+    setLastOutcome(null);
+    setBannerError(null);
+    try {
+      activeArchiveRef.current = current.archivePath;
+      setJobInBackground(false);
+      setActiveJobMeta({
+        operation: "add",
+        sourcePath: current.archivePath,
+        destinationLabel: basename(current.archivePath),
+      });
+      pendingActionRef.current = "added";
+      const jobId = await startAddEntries(current.archivePath, inputs);
+      setActiveJobId(jobId);
+    } catch (err) {
+      pendingActionRef.current = null;
       setBannerError(String((err as { message?: string })?.message ?? err));
     }
   };
@@ -1040,6 +1110,7 @@ export function App() {
       <TooltipProvider>
         <OperationCenter
           standalone
+          closeDelay={quickCloseDelay}
           activeJobId={activeJobId}
           jobMeta={activeJobMeta ?? lastJobMeta}
           progress={jobProgress}
@@ -1558,6 +1629,11 @@ export function App() {
           onToggleContextMenu={async (enable) => {
             const next = await setContextMenuEnabled(enable);
             setContextMenuStatus(next);
+          }}
+          quickCloseDelay={quickCloseDelay}
+          onQuickCloseDelayChange={(secs) => {
+            setQuickCloseDelayState(secs);
+            void setQuickCloseDelay(secs);
           }}
           appVersion={appVersion}
           updateInfo={updateInfo}
