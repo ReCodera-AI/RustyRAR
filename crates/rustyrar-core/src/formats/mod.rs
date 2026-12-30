@@ -2,6 +2,8 @@ pub mod rar_fmt;
 pub mod sevenz_fmt;
 pub mod tar_fmt;
 pub mod zip_fmt;
+mod zip_names;
+pub mod zip_utf8;
 pub mod zstd_fmt;
 
 use std::collections::HashSet;
@@ -9,9 +11,45 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
-use crate::model::{ArchiveEntry, ArchiveListing, ArchiveFormat};
+use crate::progress::CancelToken;
+use crate::model::{ArchiveEntry, ArchiveFormat, ArchiveListing};
 use crate::security::normalize_archive_entry_path;
+use crate::volume::VolumeSet;
 use crate::RustyRarError;
+
+/// Tracks files created during an extraction so they can be removed if the operation is cancelled.
+/// Only files that did not exist before extraction are tracked, so pre-existing files are never deleted.
+pub struct PartialFileGuard {
+    paths: Vec<PathBuf>,
+    cancel: CancelToken,
+}
+
+impl PartialFileGuard {
+    pub fn new(cancel: CancelToken) -> Self {
+        Self {
+            paths: Vec::new(),
+            cancel,
+        }
+    }
+
+    pub fn track(&mut self, path: PathBuf) {
+        self.paths.push(path);
+    }
+
+    pub fn disarm(&mut self) {
+        self.paths.clear();
+    }
+}
+
+impl Drop for PartialFileGuard {
+    fn drop(&mut self) {
+        if self.cancel.is_cancelled() {
+            for p in &self.paths {
+                let _ = fs::remove_file(p);
+            }
+        }
+    }
+}
 
 /// Source item collected from disk for archiving.
 #[derive(Debug, Clone)]
@@ -23,13 +61,25 @@ pub struct InputItem {
 }
 
 /// Recursively scan input paths with `walkdir` into clean relative archive entries.
-pub fn collect_input_items(inputs: &[PathBuf]) -> Result<(Vec<InputItem>, u64), RustyRarError> {
+///
+/// An older archive at `output_path` is skipped when it is inside one of the input folders, so it
+/// is not packed into the archive that replaces it. A split archive is written to numbered parts
+/// and does not replace that file, so the file is kept.
+pub fn collect_input_items(
+    inputs: &[PathBuf],
+    output_path: &Path,
+    volume_size: Option<u64>,
+) -> Result<(Vec<InputItem>, u64), RustyRarError> {
     if inputs.is_empty() {
         return Err(RustyRarError::InvalidInput(
             "at least one input file or folder is required".to_owned(),
         ));
     }
 
+    let old_archive = match volume_size {
+        Some(_) => None,
+        None => fs::canonicalize(output_path).ok(),
+    };
     let mut items = Vec::new();
     let mut seen = HashSet::new();
     let mut total_bytes = 0u64;
@@ -65,6 +115,14 @@ pub fn collect_input_items(inputs: &[PathBuf]) -> Result<(Vec<InputItem>, u64), 
         // Directory: walk recursively including the root folder name.
         for entry_res in WalkDir::new(raw_input).follow_links(false) {
             let entry = entry_res.map_err(|e| RustyRarError::Io(e.into()))?;
+            // The name is compared first because resolving the path of every file is slow.
+            if let Some(old) = &old_archive
+                && old.file_name() == Some(entry.file_name())
+                && entry.file_type().is_file()
+                && fs::canonicalize(entry.path()).is_ok_and(|p| p == *old)
+            {
+                continue;
+            }
             let rel = entry
                 .path()
                 .strip_prefix(base_parent)
@@ -145,7 +203,17 @@ pub fn build_listing(
     format: ArchiveFormat,
     entries: Vec<ArchiveEntry>,
 ) -> Result<ArchiveListing, RustyRarError> {
-    let archive_size = fs::metadata(archive_path)?.len();
+    let vol_set = crate::volume::resolve_volume_set(archive_path)?;
+    build_listing_from_volumes(&vol_set, format, entries)
+}
+
+pub fn build_listing_from_volumes(
+    vol_set: &VolumeSet,
+    format: ArchiveFormat,
+    entries: Vec<ArchiveEntry>,
+) -> Result<ArchiveListing, RustyRarError> {
+    let archive_size = vol_set.total_size;
+    let volume_count = vol_set.volume_count();
     let mut total_uncompressed = 0u64;
     let mut total_compressed = 0u64;
     let mut folder_count = 0usize;
@@ -168,17 +236,24 @@ pub fn build_listing(
     }
 
     let entry_count = entries.len().saturating_sub(folder_count);
+    let format_label = if volume_count > 1 {
+        format!("{} • {} vol", format.label(), volume_count)
+    } else {
+        format.label().to_owned()
+    };
 
     Ok(ArchiveListing {
-        archive_path: archive_path.to_path_buf(),
+        archive_path: vol_set.first_volume.clone(),
         format,
-        format_label: format.label().to_owned(),
+        format_label,
         archive_size,
+        volume_count,
         total_uncompressed,
         total_compressed,
         entry_count,
         folder_count,
         has_encrypted_entries,
+        name_encoding: None,
         entries,
     })
 }

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -9,6 +10,8 @@ use crate::RustyRarError;
 /// - Rejects NUL bytes, drive prefixes (`C:\`), UNC prefixes (`\\host\share`), root `/`, and `..`.
 /// - Normalizes Windows and POSIX separators (`\` -> `/`).
 /// - Rejects Windows reserved device names (`CON`, `NUL`, `COM1`, etc.).
+/// - On Windows, rejects `:`. There `a.exe:Zone.Identifier` is not a file but a stream of `a.exe`,
+///   and writing it would replace the Mark of the Web of that file.
 /// - Ensures every existing parent directory along the resolved path does not escape
 ///   `dest_root` via symlinks/junctions.
 pub fn sanitize_extract_path(dest_root: &Path, raw_entry_path: &str) -> Result<PathBuf, RustyRarError> {
@@ -22,6 +25,12 @@ pub fn sanitize_extract_path(dest_root: &Path, raw_entry_path: &str) -> Result<P
 
     let mut out = dest_root.to_path_buf();
     for segment in rel.split('/') {
+        if cfg!(windows) && segment.contains(':') {
+            return Err(RustyRarError::UnsafePath {
+                entry: raw_entry_path.to_owned(),
+                reason: "':' in a file name is forbidden on Windows".to_owned(),
+            });
+        }
         if is_windows_reserved_name(segment) {
             return Err(RustyRarError::UnsafePath {
                 entry: raw_entry_path.to_owned(),
@@ -111,33 +120,80 @@ pub fn normalize_archive_entry_path(raw: &str) -> Result<String, RustyRarError> 
 }
 
 /// Verify that `target` does not escape `dest_root` through an existing symlink/junction.
+///
+/// The caller already rejects `..`, drive letters and absolute paths, so only a link
+/// inside `dest_root` can lead out. A link check on each path part is cheap; a full path
+/// resolution is not, so it runs only when a link is really found. This keeps a many-file
+/// extraction fast.
 pub fn verify_contained_path(
     dest_root: &Path,
     target: &Path,
     raw_entry_path: &str,
 ) -> Result<(), RustyRarError> {
     fs::create_dir_all(dest_root)?;
-    let canon_root = fs::canonicalize(dest_root)?;
 
-    // Walk up until we find the deepest existing ancestor of `target`, and verify it sits inside `canon_root`.
-    let mut probe = target.to_path_buf();
-    while !probe.exists() {
-        if !probe.pop() {
-            break;
+    #[cfg(windows)]
+    use std::os::windows::fs::MetadataExt;
+
+    // A reparse point (symlink or junction) anywhere on the path can redirect
+    // outside dest_root, so treat both like a link. This keeps the fast path for
+    // normal files while closing the junction escape on Windows.
+    fn is_reparse_point(meta: &fs::Metadata) -> bool {
+        #[cfg(windows)]
+        {
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+            meta.file_type().is_symlink()
+                || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+        }
+        #[cfg(not(windows))]
+        {
+            meta.file_type().is_symlink()
         }
     }
 
-    if probe.exists() {
-        let canon_existing = fs::canonicalize(&probe)?;
-        if !canon_existing.starts_with(&canon_root) {
-            return Err(RustyRarError::UnsafePath {
-                entry: raw_entry_path.to_owned(),
-                reason: format!(
-                    "resolved ancestor '{}' escapes target root '{}'",
-                    canon_existing.display(),
-                    canon_root.display()
-                ),
-            });
+    let root_is_link = fs::symlink_metadata(dest_root)
+        .map(|m| is_reparse_point(&m))
+        .unwrap_or(false);
+    let mut link_on_path = root_is_link;
+
+    let mut probe = dest_root.to_path_buf();
+    if let Ok(rest) = target.strip_prefix(dest_root) {
+        for part in rest.components() {
+            probe.push(part);
+            match fs::symlink_metadata(&probe) {
+                Ok(meta) => {
+                    if is_reparse_point(&meta) {
+                        link_on_path = true;
+                        break;
+                    }
+                }
+                // Not created yet, so nothing below it can be a link.
+                Err(_) => break,
+            }
+        }
+    }
+
+    // A link is on the path: resolve both sides once and compare them.
+    if link_on_path {
+        let canon_root = fs::canonicalize(dest_root)?;
+        let mut probe = target.to_path_buf();
+        while !probe.exists() {
+            if !probe.pop() {
+                break;
+            }
+        }
+        if probe.exists() {
+            let canon_existing = fs::canonicalize(&probe)?;
+            if !canon_existing.starts_with(&canon_root) {
+                return Err(RustyRarError::UnsafePath {
+                    entry: raw_entry_path.to_owned(),
+                    reason: format!(
+                        "resolved ancestor '{}' escapes target root '{}'",
+                        canon_existing.display(),
+                        canon_root.display()
+                    ),
+                });
+            }
         }
     }
 
@@ -152,6 +208,35 @@ pub fn verify_contained_path(
     }
 
     Ok(())
+}
+
+/// Marks that change the direction of the text after them (embeddings, overrides and isolates).
+/// They are invisible: `invoice\u{202E}fdp.exe` is shown as `invoiceexe.pdf`. The plain marks
+/// U+200E, U+200F and U+061C occur in normal Arabic and Hebrew names and cannot do this.
+fn is_direction_control(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Whether a file name can look like another one because of hidden direction marks.
+pub fn has_hidden_direction(name: &str) -> bool {
+    name.contains(is_direction_control)
+}
+
+/// The name with every hidden direction mark written out, for example `[U+202E]`.
+/// Only for display: the entry keeps its real name.
+pub fn visible_name(name: &str) -> Cow<'_, str> {
+    if !has_hidden_direction(name) {
+        return Cow::Borrowed(name);
+    }
+    let mut out = String::with_capacity(name.len() + 8);
+    for c in name.chars() {
+        if is_direction_control(c) {
+            out.push_str(&format!("[U+{:04X}]", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    Cow::Owned(out)
 }
 
 fn is_windows_reserved_name(segment: &str) -> bool {
@@ -187,6 +272,17 @@ fn is_windows_reserved_name(segment: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_direction_marks_are_written_out() {
+        assert!(has_hidden_direction("invoice\u{202E}fdp.exe"));
+        assert_eq!(visible_name("invoice\u{202E}fdp.exe"), "invoice[U+202E]fdp.exe");
+        assert_eq!(visible_name("a\u{2066}b\u{2069}.txt"), "a[U+2066]b[U+2069].txt");
+        for plain in ["報告.pdf", "تقرير\u{200F}.pdf", "\u{200E}שלום.txt", "👩\u{200D}💻.png"] {
+            assert!(!has_hidden_direction(plain), "{plain}");
+            assert_eq!(visible_name(plain), plain);
+        }
+    }
     use tempfile::TempDir;
 
     #[test]
@@ -207,6 +303,14 @@ mod tests {
         for bad in bad_cases {
             let res = sanitize_extract_path(dir.path(), bad);
             assert!(res.is_err(), "expected Zip-Slip rejection for '{bad}'");
+        }
+    }
+
+    #[test]
+    fn a_colon_is_only_rejected_where_it_names_a_stream() {
+        let dir = TempDir::new().unwrap();
+        for name in ["a.exe:Zone.Identifier", "docs/a.exe::$DATA", "docs:x/a.txt"] {
+            assert_eq!(sanitize_extract_path(dir.path(), name).is_err(), cfg!(windows), "{name}");
         }
     }
 

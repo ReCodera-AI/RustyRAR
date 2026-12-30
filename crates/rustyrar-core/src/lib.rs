@@ -5,20 +5,30 @@ pub mod ops;
 pub mod preview;
 pub mod progress;
 pub mod security;
+pub mod volume;
+mod zone_mark;
 
 use thiserror::Error;
 
 pub use detect::{archive_folder_stem, detect_by_extension, detect_format};
 pub use model::{
     ArchiveEntry, ArchiveFormat, ArchiveListing, CompressionLevel, CreateOptions, ExtractOptions,
-    ExtractTarget, OperationSummary, PreviewContent, TestSummary,
+    ExtractTarget, NameEncoding, OperationSummary, PreviewContent, TestSummary,
 };
 pub use ops::{
-    create_archive, extract_archive, list_archive, preview_entry, resolve_extract_destination,
-    smart_extract_target, test_archive,
+    add_entries_to_archive, create_archive, extract_archive, list_archive, list_archive_with,
+    preview_entry, preview_entry_with, resolve_extract_destination, save_with_utf8_names,
+    smart_extract_target, test_archive, zip_bomb_ratio,
 };
 pub use progress::{CancelToken, ProgressEvent, ProgressTracker};
-pub use security::{normalize_archive_entry_path, sanitize_extract_path};
+pub use security::{
+    has_hidden_direction, normalize_archive_entry_path, sanitize_extract_path, visible_name,
+};
+pub use volume::{
+    MIN_VOLUME_SIZE, MultiVolumeReader, MultiVolumeWriter, VolumeKind, VolumeSet,
+    format_volume_size, parse_volume_size, resolve_volume_set, strip_split_output_suffix,
+    strip_volume_suffix,
+};
 
 #[derive(Debug, Error)]
 pub enum RustyRarError {

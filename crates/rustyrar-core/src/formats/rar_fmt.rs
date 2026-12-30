@@ -1,24 +1,69 @@
 use std::ffi::CString;
 use std::fs::{self, File};
-use std::io::{BufWriter, Write};
+use std::io::{self, BufWriter, Write};
 use std::os::raw::c_int;
 #[cfg(windows)]
 use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use unrar::Archive;
 use unrar_sys as sys;
 
-use crate::formats::{build_listing, make_entry, matches_selection};
+use crate::formats::{build_listing_from_volumes, make_entry, matches_selection};
 use crate::model::{ArchiveFormat, ArchiveListing, OperationSummary, PreviewContent, TestSummary};
 use crate::preview::build_preview;
 use crate::progress::{CancelToken, ProgressTracker};
 use crate::security::{normalize_archive_entry_path, sanitize_extract_path};
+use crate::volume::{MultiVolumeReader, VolumeKind, VolumeSet, resolve_volume_set};
+use crate::zone_mark::ZoneMark;
 use crate::RustyRarError;
 
+/// Prepare a filesystem path that UnRAR's native C engine can open directly.
+///
+/// - For single `.rar` or native multi-volume RAR sets (`.part1.rar`, `.part2.rar`, ... or `.rar` + `.r00`),
+///   returns the resolved `first_volume` directly so UnRAR steps across all volumes automatically.
+/// - For byte-split `.rar.001`, `.rar.002`, ... sets, reassembles the stream into a temporary `.rar`
+///   file kept alive for the duration of the operation.
+fn prepare_rar_source(
+    path: &Path,
+) -> Result<(VolumeSet, PathBuf, Option<PathBuf>), RustyRarError> {
+    let vol_set = resolve_volume_set(path)?;
+    if vol_set.kind == VolumeKind::NumberedSplit && vol_set.volumes.len() > 1 {
+        let mut reader = MultiVolumeReader::open(&vol_set)?;
+        let tmp_path = std::env::temp_dir().join(format!(
+            "rustyrar-joined-{}-{}.rar",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let mut out = BufWriter::with_capacity(1024 * 1024, File::create(&tmp_path)?);
+        if let Err(e) = io::copy(&mut reader, &mut out).and_then(|_| out.flush()) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(RustyRarError::Io(e));
+        }
+        return Ok((vol_set, tmp_path.clone(), Some(tmp_path)));
+    }
+    let first = vol_set.first_volume.clone();
+    Ok((vol_set, first, None))
+}
+
+struct TempCleanup(Option<PathBuf>);
+
+impl Drop for TempCleanup {
+    fn drop(&mut self) {
+        if let Some(p) = self.0.take() {
+            let _ = fs::remove_file(p);
+        }
+    }
+}
+
 pub fn list_rar(path: &Path, password: Option<&str>) -> Result<ArchiveListing, RustyRarError> {
+    let (vol_set, effective_path, tmp) = prepare_rar_source(path)?;
+    let _cleanup = TempCleanup(tmp);
     let open = match password {
-        Some(pw) => Archive::with_password(path, pw).open_for_listing(),
-        None => Archive::new(path).open_for_listing(),
+        Some(pw) => Archive::with_password(&effective_path, pw).open_for_listing(),
+        None => Archive::new(&effective_path).open_for_listing(),
     }
     .map_err(map_rar_error)?;
 
@@ -45,7 +90,7 @@ pub fn list_rar(path: &Path, password: Option<&str>) -> Result<ArchiveListing, R
         cursor = header.skip().map_err(map_rar_error)?;
     }
 
-    build_listing(path, ArchiveFormat::Rar, entries)
+    build_listing_from_volumes(&vol_set, ArchiveFormat::Rar, entries)
 }
 
 /// Header fields of one RAR entry, copied out of the C header struct.
@@ -92,7 +137,7 @@ fn stream_callback_impl(
     p1: sys::LPARAM,
     p2: sys::LPARAM,
 ) -> c_int {
-    if msg != sys::UCM_PROCESSDATA {
+    if user == 0 {
         return 0;
     }
     // SAFETY: `user` is the live `StreamSink` passed to `process_entry`, and UnRAR calls this
@@ -100,6 +145,13 @@ fn stream_callback_impl(
     let sink = unsafe { &mut *(user as *mut StreamSink<'_>) };
     if sink.cancel.wait_if_paused().is_err() {
         return -1;
+    }
+    if msg == sys::UCM_CHANGEVOLUME || msg == sys::UCM_CHANGEVOLUMEW {
+        // Stop promptly if the next volume is missing (`RAR_VOL_ASK`), otherwise allow switch.
+        return if p2 == sys::RAR_VOL_ASK { -1 } else { 0 };
+    }
+    if msg != sys::UCM_PROCESSDATA {
+        return 0;
     }
     let data = unsafe { std::slice::from_raw_parts(p1 as *const u8, p2 as usize) };
     if let Some(out) = sink.writer.as_mut() {
@@ -264,18 +316,29 @@ pub fn extract_rar(
     password: Option<&str>,
     selected: &[String],
     overwrite: bool,
+    mark: &ZoneMark,
     tracker: &ProgressTracker,
     cancel: &CancelToken,
 ) -> Result<OperationSummary, RustyRarError> {
     cancel.check()?;
+    let (vol_set, effective_path, tmp) = prepare_rar_source(archive_path)?;
+    let _cleanup = TempCleanup(tmp);
     fs::create_dir_all(dest_dir)?;
 
     // Header-only pass for the totals. It reads no file data, so it is cheap.
-    if let Ok(listing) = list_rar(archive_path, password) {
+    if let Ok(listing) = list_rar(&effective_path, password) {
         tracker.set_totals(listing.entry_count as u64, listing.total_uncompressed);
     }
 
-    walk_rar_archive(archive_path, password, |handle, meta| {
+    // Cache of directories already created, so we do not call create_dir_all
+    // (a stat + syscall) for every file that shares a parent folder.
+    let mut created_dirs: std::collections::HashSet<std::path::PathBuf> =
+        std::collections::HashSet::new();
+    created_dirs.insert(dest_dir.to_path_buf());
+
+    let mut partial_paths: Vec<std::path::PathBuf> = Vec::new();
+
+    let walk_result = walk_rar_archive(&effective_path, password, |handle, meta| {
         cancel.check()?;
         let norm = normalize_archive_entry_path(&meta.raw_name)?;
         if norm.is_empty() || !matches_selection(&norm, selected) {
@@ -285,21 +348,34 @@ pub fn extract_rar(
         let target = sanitize_extract_path(dest_dir, &meta.raw_name)?;
         tracker.set_current_file(&norm);
         if meta.is_dir {
-            fs::create_dir_all(&target)?;
+            if created_dirs.insert(target.clone()) {
+                fs::create_dir_all(&target)?;
+            }
             return skip_entry(handle);
         }
         if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)?;
+            if created_dirs.insert(parent.to_path_buf()) {
+                fs::create_dir_all(parent)?;
+            }
         }
         if target.exists() && !overwrite {
             return Err(RustyRarError::AlreadyExists(target.display().to_string()));
         }
+        let is_new = !target.exists();
+        if is_new {
+            partial_paths.push(target.clone());
+        }
 
-        let file = File::create(&target)?;
+        let file = mark.create_file(&target)?;
         let mut sink = StreamSink {
             tracker,
             cancel,
-            writer: Some(BufWriter::with_capacity(1024 * 1024, file)),
+            // A small entry needs only a small buffer, so an archive with many files
+            // does not allocate a 1 MB buffer for every one of them.
+            writer: Some(BufWriter::with_capacity(
+                meta.unpacked_size.clamp(64 * 1024, 1024 * 1024) as usize,
+                file,
+            )),
             written: 0,
             failed: None,
         };
@@ -313,7 +389,14 @@ pub fn extract_rar(
         }
         tracker.inc_files(1);
         Ok(())
-    })?;
+    });
+
+    if let Err(_) = &walk_result {
+        for p in &partial_paths {
+            let _ = fs::remove_file(p);
+        }
+    }
+    walk_result?;
 
     tracker.finish();
     let snap = tracker.snapshot();
@@ -324,6 +407,8 @@ pub fn extract_rar(
         bytes_processed: snap.bytes_done,
         elapsed_ms: snap.elapsed_ms,
         average_speed_mb_s: snap.speed_mb_s,
+        volume_count: vol_set.volume_count(),
+        unmarked_files: 0,
     })
 }
 
@@ -334,16 +419,18 @@ pub fn test_rar(
     cancel: &CancelToken,
 ) -> Result<TestSummary, RustyRarError> {
     cancel.check()?;
+    let (vol_set, effective_path, tmp) = prepare_rar_source(archive_path)?;
+    let _cleanup = TempCleanup(tmp);
 
     // Header-only pass, so the bar has a total to work with.
-    if let Ok(listing) = list_rar(archive_path, password) {
+    if let Ok(listing) = list_rar(&effective_path, password) {
         tracker.set_totals(listing.entry_count as u64, listing.total_uncompressed);
     }
 
     let mut tested = 0u64;
     let mut bytes = 0u64;
 
-    walk_rar_archive(archive_path, password, |handle, meta| {
+    walk_rar_archive(&effective_path, password, |handle, meta| {
         cancel.check()?;
         let norm = normalize_archive_entry_path(&meta.raw_name)?;
         tracker.set_current_file(&norm);
@@ -366,7 +453,7 @@ pub fn test_rar(
 
     tracker.finish();
     Ok(TestSummary {
-        archive_path: archive_path.to_path_buf(),
+        archive_path: vol_set.first_volume,
         format: ArchiveFormat::Rar,
         files_tested: tested,
         bytes_verified: bytes,
@@ -381,9 +468,11 @@ pub fn preview_rar(
     password: Option<&str>,
 ) -> Result<PreviewContent, RustyRarError> {
     let target_norm = normalize_archive_entry_path(entry_path)?;
+    let (_vol_set, effective_path, tmp) = prepare_rar_source(archive_path)?;
+    let _cleanup = TempCleanup(tmp);
     let mut cursor = match password {
-        Some(pw) => Archive::with_password(archive_path, pw).open_for_processing(),
-        None => Archive::new(archive_path).open_for_processing(),
+        Some(pw) => Archive::with_password(&effective_path, pw).open_for_processing(),
+        None => Archive::new(&effective_path).open_for_processing(),
     }
     .map_err(map_rar_error)?;
 
