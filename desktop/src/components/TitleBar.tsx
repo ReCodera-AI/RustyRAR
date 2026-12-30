@@ -3,9 +3,6 @@ import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   Check,
   Contrast,
   Globe,
@@ -33,12 +30,6 @@ interface TitleBarProps {
   appVersion: string;
   language: LanguageCode;
   onLanguageChange: (lang: LanguageCode) => void;
-  canBack: boolean;
-  canForward: boolean;
-  canUp: boolean;
-  onBack: () => void;
-  onForward: () => void;
-  onUp: () => void;
   onGoHome: () => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
@@ -57,12 +48,6 @@ export function TitleBar({
   appVersion,
   language,
   onLanguageChange,
-  canBack,
-  canForward,
-  canUp,
-  onBack,
-  onForward,
-  onUp,
   onGoHome,
   searchQuery,
   onSearchChange,
@@ -146,43 +131,6 @@ export function TitleBar({
 
         <AppMenu {...menuProps} />
 
-        <div className="h-4 w-px bg-[var(--rr-line)]" aria-hidden="true" />
-
-        <div className="flex items-center gap-0.5">
-          <SimpleTooltip content={tr(language, "Back")} shortcut="Alt+Left">
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={!canBack}
-              onClick={onBack}
-              aria-label={tr(language, "Back")}
-            >
-              <ArrowLeft className="rtl:rotate-180" />
-            </Button>
-          </SimpleTooltip>
-          <SimpleTooltip content={tr(language, "Forward")} shortcut="Alt+Right">
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={!canForward}
-              onClick={onForward}
-              aria-label={tr(language, "Forward")}
-            >
-              <ArrowRight className="rtl:rotate-180" />
-            </Button>
-          </SimpleTooltip>
-          <SimpleTooltip content={tr(language, "Up One Folder")} shortcut="Backspace">
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={!canUp}
-              onClick={onUp}
-              aria-label={tr(language, "Up")}
-            >
-              <ArrowUp />
-            </Button>
-          </SimpleTooltip>
-        </div>
       </div>
 
       {/* Center: Quiet search box */}

@@ -2,6 +2,9 @@ import React from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
   Check,
+  Eye,
+  Trash2,
+  Search,
   Contrast,
   FolderOpen,
   FolderOutput,
@@ -30,6 +33,11 @@ interface QuickActionBarProps {
   onExtractTo: () => void;
   onSmartExtract: () => void;
   onTest: () => void;
+  canView: boolean;
+  canDelete: boolean;
+  onView: () => void;
+  onDelete: () => void;
+  onFind: () => void;
   onInfo: () => void;
   onSettings: () => void;
   onHardRefresh: () => void;
@@ -49,6 +57,7 @@ export function QuickActionBar({
   onExtractTo,
   onSmartExtract,
   onTest,
+  canView, canDelete, onView, onDelete, onFind,
   onInfo,
   onSettings,
   onHardRefresh,
@@ -66,7 +75,7 @@ export function QuickActionBar({
           aria-label="Quick actions"
           className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--rr-line)] bg-[var(--rr-frame)] px-3.5 select-none"
         >
-      {/* Left/Start Group: Add, Open | Extract To, Smart Extract, Test */}
+      {/* Left/Start Group: Add, Open | Extract To, Smart Extract, Test, View, Delete */}
       <div className="flex items-center gap-1.5">
         <ActionIconButton
           label={tr(language, "Add")}
@@ -128,10 +137,35 @@ export function QuickActionBar({
           icon={<Check className="size-[21px] stroke-[2.3]" />}
           onClick={onTest}
         />
+        <ActionIconButton
+          label={t("View")}
+          description={t("Preview the selected entry")}
+          shortcut="Space"
+          disabled={busy || !canView}
+          accentClass="text-[#a78bfa]"
+          icon={<Eye className="size-[20px]" />}
+          onClick={onView}
+        />
+        <ActionIconButton
+          label={t("Delete")}
+          description={t("Remove selected entries from a single unencrypted ZIP")}
+          disabled={busy || !canDelete}
+          accentClass="text-[#f87171]"
+          icon={<Trash2 className="size-[19px]" />}
+          onClick={onDelete}
+        />
       </div>
 
-      {/* Right/End Group: Info & Settings */}
       <div className="flex items-center gap-1.5">
+        <div className="mx-1.5 h-5 w-px bg-[var(--rr-line-strong)]" aria-hidden="true" />
+        <ActionIconButton
+          label={t("Find")}
+          description={t("Find / Filter Entries")}
+          shortcut="Ctrl+F"
+          accentClass="text-[#2dd4bf]"
+          icon={<Search className="size-[20px]" />}
+          onClick={onFind}
+        />
         <ActionIconButton
           label={tr(language, "Info")}
           description={tr(

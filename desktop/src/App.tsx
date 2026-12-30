@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TooltipProvider } from "@/components/ui/primitives";
 import { TitleBar } from "@/components/TitleBar";
+import { AddressBar } from "@/components/AddressBar";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { QuickActionBar } from "@/components/QuickActionBar";
 import { Sidebar, type EntryFilterKind } from "@/components/Sidebar";
 import { Toolbar } from "@/components/Toolbar";
@@ -26,6 +28,7 @@ import {
   cancelJob,
   checkForUpdate,
   detectRarExe,
+  deleteZipEntries,
   filterExistingPaths,
   getAppVersion,
   getContextMenuStatus,
@@ -1103,6 +1106,65 @@ export function App() {
       .reduce((acc, d) => acc + d.size, 0);
   }, [listing, visibleArchiveRows, visibleDiskItems, selectedPaths]);
 
+  const [deleting, setDeleting] = useState(false);
+  const selectedRow = selectedPaths.size === 1
+    ? visibleArchiveRows.find((row) => selectedPaths.has(row.entry.path))
+    : undefined;
+  const canDelete = listing?.format === "zip" && !listing.hasEncryptedEntries &&
+    (listing.volumeCount ?? 1) === 1 && /\.zip$/i.test(listing.archivePath) &&
+    selectedPaths.size > 0 &&
+    visibleArchiveRows.filter((row) => selectedPaths.has(row.entry.path)).length === selectedPaths.size;
+  const deleteSelected = async () => {
+    if (!listing || !canDelete || deleting || activeJobId !== null) return;
+    const entries = Array.from(selectedPaths);
+    setDeleting(true);
+    try {
+      const message = [
+        tr(language, "Delete selected entries and their contents?"),
+        ...entries.slice(0, 5).map((name) => "• " + name),
+        ...(entries.length > 5 ? ["…"] : []),
+        tr(language, "Backup") + ": " + listing.archivePath + ".bak",
+      ].join("\n");
+      if (!(await ask(message, { title: tr(language, "Delete"), kind: "warning" }))) return;
+      await deleteZipEntries(listing, entries);
+      if (listingRef.current === listing) {
+        await openArchive(listing.archivePath, null, false, archiveSubPath);
+      }
+    } catch (err) {
+      setBannerError((err as { message?: string })?.message ?? String(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const focusSearch = () => {
+    searchInputRef.current?.focus();
+    searchInputRef.current?.select();
+  };
+  const navigateAddress = async (raw: string) => {
+    const path = raw.replace(/^"(.*)"$/, "$1");
+    const normalized = path.replace(/\\/g, "/");
+    const base = listing?.archivePath.replace(/\\/g, "/");
+    if (base && listing && (normalized === base || normalized.startsWith(base + "/"))) {
+      const sub = normalized.slice(base.length).split("/").filter(Boolean).join("/");
+      if (sub && !listing.entries.some((e) => (e.isDir && e.path === sub) || e.path.startsWith(sub + "/"))) {
+        setBannerError(tr(language, "Folder not found"));
+        return;
+      }
+      setBannerError(null);
+      setSearchQuery("");
+      setEntryFilter("all");
+      navigateArchiveSubPath(sub);
+      return;
+    }
+    try {
+      if (await isArchiveFile(path)) await openArchive(path);
+      else await openDiskFolder(path);
+    } catch (err) {
+      setBannerError((err as { message?: string })?.message ?? String(err));
+    }
+  };
+
   const canUp = listing ? archiveSubPath.length > 0 : Boolean(diskPath && dirname(diskPath) !== diskPath);
 
   if (standaloneMode) {
@@ -1169,12 +1231,6 @@ export function App() {
           appVersion={appVersion}
           language={language}
           onLanguageChange={setLanguage}
-          canBack={historyIndex > 0}
-          canForward={historyIndex < history.length - 1}
-          canUp={canUp}
-          onBack={goBack}
-          onForward={goForward}
-          onUp={goUp}
           onGoHome={goHome}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -1268,7 +1324,12 @@ export function App() {
         <QuickActionBar
           language={language}
           hasOpenArchive={Boolean(listing)}
-          busy={activeJobId !== null}
+          canView={Boolean(selectedRow)}
+          canDelete={canDelete}
+          onView={() => { if (selectedRow) void loadPreview(selectedRow.entry); }}
+          onDelete={() => void deleteSelected()}
+          onFind={focusSearch}
+          busy={activeJobId !== null || deleting}
           hasUpdate={Boolean(updateInfo?.updateAvailable)}
           sidebarCollapsed={sidebarCollapsed}
           onAdd={handleOpenCreateDialog}
@@ -1292,6 +1353,22 @@ export function App() {
           onCycleTheme={cycleTheme}
           onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
           onOpenAbout={() => setAboutOpen(true)}
+        />
+
+        <AddressBar
+          language={language}
+          canBack={historyIndex > 0}
+          canForward={historyIndex < history.length - 1}
+          canUp={canUp}
+          onBack={goBack}
+          onForward={goForward}
+          onUp={goUp}
+          path={listing
+            ? listing.archivePath + (archiveSubPath ? "/" + archiveSubPath : "")
+            : diskPath ?? ""}
+          recent={Array.from(new Set(history.map((item) => item.path).reverse())).slice(0, 12)}
+          onNavigate={(path) => void navigateAddress(path)}
+          onFind={focusSearch}
         />
 
         <div className="flex min-h-0 flex-1">
@@ -1372,7 +1449,7 @@ export function App() {
                   setPasswordPromptErr(null);
                   setPasswordPromptOpen(true);
                 }}
-                busy={activeJobId !== null}
+                busy={activeJobId !== null || deleting}
               />
             ) : null}
 
