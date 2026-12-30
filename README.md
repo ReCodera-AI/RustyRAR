@@ -4,11 +4,11 @@
 
 <p align="center"><b>Fast, memory-safe, multi-threaded desktop archive manager.</b><br>
 Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes, zero background PowerShell.<br>
-<sub>Version <code>v0.3.9</code> · Build <code>26122402</code> · 10 Languages including Arabic (RTL)</sub></p>
+<sub>Version <code>v0.3.19</code> · Build <code>26123001</code> · 11 Languages including Arabic and Persian (RTL)</sub></p>
 
 <p align="center">
   <a href="https://github.com/ReCodera-AI/RustyRAR/releases/latest"><img src="https://img.shields.io/github/v/release/ReCodera-AI/RustyRAR?label=version&color=c2410c" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/build-26122402-c2410c" alt="Build 26122402">
+  <img src="https://img.shields.io/badge/build-26123001-c2410c" alt="Build 26123001">
   <a href="https://github.com/ReCodera-AI/RustyRAR/releases"><img src="https://img.shields.io/github/downloads/ReCodera-AI/RustyRAR/total?label=downloads&color=c2410c" alt="Total downloads"></a>
   <a href="https://github.com/ReCodera-AI/RustyRAR/stargazers"><img src="https://img.shields.io/github/stars/ReCodera-AI/RustyRAR?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 and 11">
@@ -26,6 +26,16 @@ Written in Rust with Tauri v2 for Windows — zero ads, zero missing DLL crashes
 <p align="center">
   <img src=".github/assets/hero.png" alt="RustyRAR Welcome interface with Hard Refresh, Language switcher, Theme toggle, split quick action bar, and modern title bar">
 </p>
+
+## Version 0.3.19 · Build 26123001
+
+The portable Windows edition retains the customized Tauri interface, Smart Extract, recent archives, and optional Rar.exe integration.
+
+- Create split archives, add dropped files to ZIP and 7z archives, and configure the countdown after successful standalone jobs.
+- Read legacy ZIP filenames, preserve Persian text in search and extraction, and select فارسی in the language menu.
+- Include the optional native desktop from [upstream](https://github.com/Sujalx77/Rustyrar/tree/4a44dc9) with [Chinese translation changes](https://github.com/Sujalx77/Rustyrar/pull/85), Linux file manager integration, and macOS Finder support.
+- Build the optional native desktop separately using crates/rustyrar-native/Cargo.toml and a separate target directory. The native and Tauri binaries share a filename. On macOS, use bash macos/build-app.sh for Tauri or bash macos/build-native.sh --universal for the native Finder integration.
+
 
 ## Complete Changelog & Differences vs. Original Upstream (`Sujalx77/Rustyrar`)
 
@@ -131,7 +141,7 @@ Right-click any archive in Windows Explorer and choose **RustyRAR -> Extract Her
 
 ## Why RustyRAR
 
-- **Modern Dark-First Interface with Full Menu Bar & 10 Languages.** Features a sleek dark default theme (with Light and Soft Gray options), an elevated gradient top bar with a dedicated **Menu** (`File`, `Commands`, `Edit`, `Tools`, `View`, `Options`, `Help`), a quick language switcher supporting **10 languages** (`English`, `العربية` with full RTL, `Español`, `Türkçe`, `Deutsch`, `Français`, `Português`, `Русский`, `繁體中文`, `简体中文`), a split icon-only action toolbar with rich tooltips, and a clean Welcome screen.
+- **Modern Dark-First Interface with Full Menu Bar & 11 Languages.** Features a sleek dark default theme (with Light and Soft Gray options), an elevated gradient top bar with a dedicated **Menu** (`File`, `Commands`, `Edit`, `Tools`, `View`, `Options`, `Help`), a quick language switcher supporting **10 languages** (`English`, `العربية` with full RTL, `Español`, `Türkçe`, `Deutsch`, `Français`, `Português`, `Русский`, `繁體中文`, `简体中文`), a split icon-only action toolbar with rich tooltips, and a clean Welcome screen.
 - **Clean, Non-Freezing UI.** Compression, extraction, previews, and integrity checks run off the UI thread with instant **Pause / Resume** and immediate cooperative **Cancel** across all archive formats.
 - **Smart Extract (BandiZip-Style).** Extracts directly beside the archive when it contains a single root item, or into a dedicated subfolder when it has multiple top-level entries.
 - **Zero Missing DLL Crashes & No Background PowerShell.** Compiled with MSVC static `WebView2LoaderStatic.lib` linking, multi-stage WebView2 fallback (`webview2\` beside exe -> portable -> Evergreen -> Edge), and native WinHTTP updates.
