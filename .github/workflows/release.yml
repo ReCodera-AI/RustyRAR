@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Optional Git tag to attach built artifacts to (e.g. v0.3.9)"
+        description: "Optional Git tag to attach built artifacts to (e.g. v0.3.19)"
         required: false
         type: string
 
@@ -48,7 +48,7 @@ jobs:
           echo "build=$build" >> $env:GITHUB_OUTPUT
 
       - name: Build Windows x64 binaries
-        run: cargo build --release -p rustyrar-cli -p rustyrar-desktop
+        run: cargo build --release -p rustyrar-cli -p rustyrar-desktop -p rustyrar-shell
 
       - name: Install NSIS
         shell: pwsh
@@ -67,9 +67,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item "target/release/rustyrar-desktop.exe" "dist/RustyRAR-v$ver-b$build-windows-x64-portable.exe" -Force
           makensis /INPUTCHARSET UTF8 "/DAPP_VERSION=$ver" "/DBIN_DIR=..\target\release" "/DOUT_FILE=..\dist\RustyRAR-v$ver-b$build-windows-x64-setup.exe" "scripts\installer.nsi"
+          Get-ChildItem dist/*.exe | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content dist/sha256sums.txt -Encoding ascii
           $stage = Join-Path $env:RUNNER_TEMP "amd64-stage"
           New-Item -ItemType Directory -Force -Path (Join-Path $stage "scripts") | Out-Null
-          Copy-Item "target/release/rustyrar-desktop.exe", "target/release/rustyrar.exe", "README.md", "LICENSE" -Destination $stage -Force
+          Copy-Item "target/release/rustyrar-desktop.exe", "target/release/rustyrar.exe", "target/release/rustyrar_shell.dll", "README.md", "LICENSE" -Destination $stage -Force
           Copy-Item "scripts/install-context-menu.ps1", "scripts/uninstall-context-menu.ps1" -Destination (Join-Path $stage "scripts") -Force
           Compress-Archive -Path "$stage\*" -DestinationPath "dist/RustyRAR-v$ver-b$build-windows-amd64.zip" -Force
 
