@@ -798,6 +798,18 @@ pub fn text_in(
     align: Align2,
 ) -> f32 {
     let text = crate::rtl::display(text.as_ref());
+    painted_text_in(ui, rect, text, font, color, align)
+}
+
+/// Draw text already arranged in visual order, without a second shaping pass.
+pub fn painted_text_in(
+    ui: &Ui,
+    rect: Rect,
+    text: std::borrow::Cow<'_, str>,
+    font: FontId,
+    color: Color32,
+    align: Align2,
+) -> f32 {
     let line_font = font.clone();
     let mut job = egui::text::LayoutJob::simple_singleline(text.into_owned(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width());

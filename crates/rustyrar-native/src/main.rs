@@ -9,6 +9,7 @@ mod i18n;
 #[cfg(target_os = "macos")]
 mod macos_open;
 mod mica;
+mod filename;
 mod rtl;
 #[cfg(windows)]
 mod updater;
@@ -2954,6 +2955,13 @@ impl RustyRarApp {
                     let is_sel = row.is_some_and(|(_, r)| self.selected.contains(&r.full_path));
                     let name = row.map_or("..".into(), |(_, r)| rustyrar_core::visible_name(&r.display_name));
                     let name = name.as_ref();
+                    let display_name = || {
+                        if row.is_some_and(|(_, r)| !r.is_dir) {
+                            filename::display_filename(name)
+                        } else {
+                            rtl::display(name)
+                        }
+                    };
                     resp.widget_info(|| {
                         egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, is_sel, name)
                     });
@@ -2979,7 +2987,7 @@ impl RustyRarApp {
                         if i == 0 {
                             mica::icon(ui.painter(), cell.left_center() + vec2(8.0, 0.0), 16.0, glyph, tint);
                             cell.min.x += 26.0;
-                            let used = mica::text_in(ui, cell, name, font, p.text, align(i));
+                            let used = mica::painted_text_in(ui, cell, display_name(), font, p.text, align(i));
                             cut = used > cell.width() - 10.0;
                         } else {
                             let color = if is_sel { p.text } else { p.sub };
@@ -3041,7 +3049,7 @@ impl RustyRarApp {
                     });
                     // The full name only matters when the column cuts it.
                     if cut {
-                        resp.on_hover_text_at_pointer(rtl::display(name).into_owned());
+                        resp.on_hover_text_at_pointer(display_name().into_owned());
                     }
                 }
             });
