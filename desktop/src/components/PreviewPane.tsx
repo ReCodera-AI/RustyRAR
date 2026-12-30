@@ -58,7 +58,7 @@ export function PreviewPane({
             <FileTypeIcon name={entry.name} isDir={entry.isDir} size={16} />
           ) : null}
           <span className="truncate text-[13px] font-semibold text-foreground">
-            {entry ? entry.name : "Preview"}
+            <bdi>{entry ? entry.name : "Preview"}</bdi>
           </span>
         </div>
         <Button variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close preview">
@@ -142,7 +142,7 @@ export function PreviewPane({
                     </span>
                   ) : null}
                 </div>
-                <pre className="selectable-text overflow-x-auto rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-frame)] p-2.5 font-mono text-[12px] leading-relaxed text-foreground">
+                <pre dir="auto" className="selectable-text overflow-x-auto rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-frame)] p-2.5 font-mono text-[12px] leading-relaxed text-foreground">
                   {preview.text}
                 </pre>
               </div>
@@ -168,7 +168,7 @@ export function PreviewPane({
             ) : preview?.kind === "binary" ? (
               <div className="flex flex-col gap-2">
                 <p className="text-[12px] text-[var(--rr-text-muted)]">{preview.message}</p>
-                <pre className="selectable-text overflow-x-auto rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-frame)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--rr-text-muted)]">
+                <pre dir="auto" className="selectable-text overflow-x-auto rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-frame)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--rr-text-muted)]">
                   {preview.hex_head}
                 </pre>
               </div>

@@ -275,7 +275,7 @@ export function ArchiveTable({
                     >
                       <div className="flex min-w-0 items-center gap-2 pr-3">
                         <FileTypeIcon name={e.name} isDir={e.isDir} size={16} className="shrink-0" />
-                        <span className={cn("truncate", selected && "font-medium")}>
+                        <span dir="auto" className={cn("truncate", selected && "font-medium")}>
                           {isSearchActive ? e.path : e.name}
                         </span>
                         {e.encrypted ? (
@@ -397,8 +397,8 @@ export function ArchiveTable({
                     >
                       <div className="flex min-w-0 items-center gap-2 pr-3">
                         <FileTypeIcon name={item.name} isDir={item.isDir} size={16} className="shrink-0" />
-                        <span className={cn("truncate", selected && "font-medium")}>
-                          {item.name}
+                        <span dir="auto" className={cn("truncate", selected && "font-medium")}>
+                          {item.name.replace(/[\u202a-\u202e\u2066-\u2069]/g, c => "[U+" + c.charCodeAt(0).toString(16).toUpperCase() + "]")}
                         </span>
                       </div>
 
