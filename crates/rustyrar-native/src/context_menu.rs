@@ -1,4 +1,6 @@
 use crate::i18n::{Language, tr};
+#[cfg(windows)]
+use crate::i18n::trf;
 use serde::Serialize;
 
 #[cfg(windows)]
@@ -330,7 +332,7 @@ pub fn set_enabled(
         let base = format!(r"Software\Classes\{pid}");
         let (type_key, _) = hkcu.create_subkey(&base).map_err(|e| e.to_string())?;
         type_key
-            .set_value("", &format!("{pid} archive"))
+            .set_value("", &trf(lang, "{} archive", &[&pid]))
             .map_err(|e| e.to_string())?;
         let (type_icon, _) = hkcu
             .create_subkey(format!(r"{base}\DefaultIcon"))
@@ -361,7 +363,7 @@ pub fn set_enabled(
         .map_err(|e| e.to_string())?;
     caps.set_value("ApplicationName", &"RustyRAR")
         .map_err(|e| e.to_string())?;
-    caps.set_value("ApplicationDescription", &"RustyRAR archive manager")
+    caps.set_value("ApplicationDescription", &tr(lang, "RustyRAR archive manager"))
         .map_err(|e| e.to_string())?;
     let (file_types, _) = hkcu
         .create_subkey(r"Software\RustyRAR\Capabilities\FileAssociations")
