@@ -787,7 +787,7 @@ fn text_top(ui: &Ui, font: &FontId, center: f32) -> f32 {
 /// Single line of text, cut with an ellipsis if it does not fit. Returns the width used.
 pub fn text_in(ui: &Ui, rect: Rect, text: &str, font: FontId, color: Color32, align: Align2) -> f32 {
     let line_font = font.clone();
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    let mut job = egui::text::LayoutJob::simple_singleline(visual_text(text), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width());
     let galley = ui.painter().layout_job(job);
     let mut pos = align.align_size_within_rect(galley.size(), rect).min;
@@ -1114,4 +1114,38 @@ fn frame_handler_forwards_focus_and_clicks_without_caption_repaint() {
         assert_eq!((active, inactive), (ACTIVATED, DEACTIVATED));
         assert_eq!((down, up), (0x0020_0010, 0x0020_0011));
     }
+}
+
+// egui 0.29 draws glyphs in input order. Shape only the painted copy,
+// keeping search, selection, and extraction in logical Unicode order.
+fn visual_text(text: &str) -> String {
+    if !text.chars().any(|ch| matches!(ch, '\u{0600}'..='\u{06ff}')) {
+        return text.to_owned();
+    }
+    // Keep the ASCII extension on the right, outside the RTL paragraph.
+    let (stem, suffix) = match text.rsplit_once('.') {
+        Some((stem, ext)) if !ext.is_empty() && ext.bytes().all(|b| b.is_ascii_alphanumeric()) =>
+        {
+            let prefix = stem.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+            (prefix.trim_end(), &text[prefix.trim_end().len()..])
+        }
+        _ => (text, ""),
+    };
+    let shaped = arabic_reshaper::arabic_reshape(stem);
+    let bidi = unicode_bidi::BidiInfo::new(&shaped, None);
+    let mut visual: String = bidi.paragraphs.iter()
+        .map(|p| bidi.reorder_line(p, p.range.clone()).into_owned())
+        .collect();
+    visual.push_str(suffix);
+    visual
+}
+
+#[test]
+fn persian_filename_uses_joined_glyphs_and_preserves_latin_runs() {
+    let rendered = visual_text("پیوست 123.zip");
+    assert!(rendered.ends_with(".zip"), "{rendered}");
+    assert!(rendered.contains("123.zip"), "{rendered}");
+    assert!(visual_text("پیوست report123.zip").contains("report123"));
+    assert!(rendered.contains('\u{fb58}'));
+    assert_eq!(visual_text("report.zip"), "report.zip");
 }

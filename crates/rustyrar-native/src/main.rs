@@ -29,7 +29,7 @@ use std::thread;
 
 const APP_TITLE: &str = "RustyRAR";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-const GITHUB_URL: &str = "https://github.com/Sujalx77/Rustyrar";
+const GITHUB_URL: &str = "https://github.com/ReCodera-AI/RustyRAR";
 const FILTER_ID: &str = "filter_entries";
 
 fn fmt_bytes(b: u64) -> String {
@@ -139,6 +139,16 @@ const TEXT_LIFT: f32 = -0.064;
 fn setup_fonts(ctx: &egui::Context, lang: Language) {
     use egui::FontFamily;
     let mut fonts = system_fonts(lang);
+    for path in [r"C:\Windows\Fonts\tahoma.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
+                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"] {
+        if let Ok(bytes) = std::fs::read(path) {
+            fonts.font_data.insert("persian".into(), egui::FontData::from_owned(bytes));
+            for family in fonts.families.values_mut() {
+                family.push("persian".into());
+            }
+            break;
+        }
+    }
     // egui panics on a family that is not registered, so "semi" exists on every system.
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut semi = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
@@ -4223,7 +4233,7 @@ impl RustyRarApp {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let about = i18n::tr(lang, "About RustyRAR by Sujalx7 —");
                     ui.label(RichText::new(about).size(13.0).color(p.sub));
-                    ui.hyperlink_to(RichText::new("github.com/Sujalx77/Rustyrar").size(13.0), GITHUB_URL);
+                    ui.hyperlink_to(RichText::new("github.com/ReCodera-AI/RustyRAR").size(13.0), GITHUB_URL);
                 });
             });
         });
@@ -4310,7 +4320,7 @@ impl RustyRarApp {
                 .update_info
                 .as_ref()
                 .map(|i| i.release_url.clone())
-                .unwrap_or_else(|| "https://github.com/Sujalx77/Rustyrar/releases".to_owned());
+                .unwrap_or_else(|| "https://github.com/ReCodera-AI/RustyRAR/releases".to_owned());
             let open = i18n::tr(lang, "Open release page");
             if mica::button(ui, p, open, None, Kind::Normal, true, 0.0).clicked() {
                 updater::open_url(&url);
