@@ -1,5 +1,14 @@
 use serde::Serialize;
 
+// Share the native desktop's translations and Windows UI language detection.
+#[allow(dead_code)]
+#[path = "../../../crates/rustyrar-native/src/i18n.rs"]
+mod i18n;
+
+#[cfg(windows)]
+#[path = "../../../crates/rustyrar-shell/src/registration.rs"]
+mod shell_registration;
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextMenuStatus {
@@ -9,8 +18,8 @@ pub struct ContextMenuStatus {
 }
 
 /// Archive extensions that get the "RustyRAR" archive submenu in Explorer.
-const ARCHIVE_EXTS: [&str; 9] = [
-    ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst", ".zstd", ".tzst",
+const ARCHIVE_EXTS: [&str; 11] = [
+    ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst", ".zstd", ".tzst", ".001", ".r00",
 ];
 
 /// Key name and menu label of the cascading submenu.
@@ -34,6 +43,9 @@ fn write_submenu_item(
 ) -> Result<(), String> {
     let full = format!(r"{parent_key}\shell\{item_key}");
     let (item, _) = hkcu.create_subkey(&full).map_err(|e| e.to_string())?;
+    if command.contains("%*") {
+        item.set_value("MultiSelectModel", &"Player").map_err(|e| e.to_string())?;
+    }
     item.set_value("MUIVerb", &label).map_err(|e| e.to_string())?;
     item.set_value("Icon", &icon_val).map_err(|e| e.to_string())?;
     let (item_cmd, _) = hkcu
@@ -62,21 +74,21 @@ fn write_compress_submenu(
         .map_err(|e| e.to_string())?;
 
     for (key, label, cmd) in [
-        ("01_add", "Add to archive…", format!("\"{exe_str}\" add \"%1\"")),
+        ("01_add", "Add to archive…", format!("\"{exe_str}\" add %*")),
         (
             "02_zip",
             "Compress to ZIP",
-            format!("\"{exe_str}\" create --auto-out zip \"%1\""),
+            format!("\"{exe_str}\" create --auto-out zip %*"),
         ),
         (
             "03_7z",
             "Compress to 7-Zip (.7z)",
-            format!("\"{exe_str}\" create --auto-out 7z \"%1\""),
+            format!("\"{exe_str}\" create --auto-out 7z %*"),
         ),
         (
             "04_targz",
             "Compress to TAR.GZ",
-            format!("\"{exe_str}\" create --auto-out tar.gz \"%1\""),
+            format!("\"{exe_str}\" create --auto-out tar.gz %*"),
         ),
     ] {
         write_submenu_item(hkcu, menu_key, key, label, icon_val, &cmd)?;
@@ -140,6 +152,7 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
 
     if !enable {
+        shell_registration::unregister(&hkcu);
         remove_legacy(&hkcu);
         let _ = hkcu.delete_subkey_all(r"Software\Classes\Applications\rustyrar-desktop.exe");
         return Ok(status());
@@ -149,6 +162,11 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
         .map_err(|e| format!("unable to resolve current executable: {e}"))?;
     let exe_str = exe_path.to_string_lossy().into_owned();
     let icon_val = format!("{exe_str},0");
+    let language = i18n::Language::detect();
+    let dynamic_folder = shell_registration::register(&hkcu, &exe_path, language.code())?;
+    if !dynamic_folder {
+        shell_registration::unregister(&hkcu);
+    }
 
     // Clear previous flat and older submenu keys first so entries never duplicate.
     remove_legacy(&hkcu);
@@ -216,9 +234,12 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
                 "Smart Extract",
                 format!("\"{exe_str}\" extract --smart \"%1\""),
             ),
-            ("05_add", "Add to archive…", format!("\"{exe_str}\" add \"%1\"")),
+            ("05_add", "Add to archive…", format!("\"{exe_str}\" add %*")),
         ] {
-            write_submenu_item(&hkcu, &menu_key, key, label, &icon_val, &cmd)?;
+            write_submenu_item(&hkcu, &menu_key, key, i18n::tr(language, label), &icon_val, &cmd)?;
+            if dynamic_folder && key == "03_extract_folder" {
+                shell_registration::attach(&hkcu, &format!(r"{menu_key}\shell\{key}"))?;
+            }
         }
     }
 

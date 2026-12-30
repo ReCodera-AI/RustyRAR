@@ -1,11 +1,12 @@
-; RustyRAR Windows Installer (per-user NSIS script — no UAC required)
+﻿; RustyRAR Windows Installer (per-user NSIS script — no UAC required)
 Unicode True
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "x64.nsh"
 !include "FileFunc.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.3.9"
+  !define APP_VERSION "0.3.13"
 !endif
 !ifndef BIN_DIR
   !define BIN_DIR "..\target\release"
@@ -67,6 +68,11 @@ Section "!${APP_NAME} (Core Application)" SecCore
   SetOutPath "$INSTDIR"
   File "${BIN_DIR}\rustyrar-desktop.exe"
   File "${BIN_DIR}\rustyrar.exe"
+  ; Explorer may still have the previous command DLL loaded.
+  IfFileExists "$INSTDIR\rustyrar_shell.dll" 0 +3
+    Delete "$INSTDIR\rustyrar_shell.dll.old"
+    Rename "$INSTDIR\rustyrar_shell.dll" "$INSTDIR\rustyrar_shell.dll.old"
+  File "${BIN_DIR}\rustyrar_shell.dll"
   !ifdef BUNDLE_WINPTHREAD
     File "/oname=libwinpthread-1.dll" "${WINPTHREAD_DLL}"
   !endif
@@ -114,7 +120,24 @@ Section "Desktop Shortcut" SecDesktop
 SectionEnd
 
 Section "Windows Explorer Context Menu" SecContext
+  !ifdef LOCAL_SHELL
+    SetOutPath "$INSTDIR"
+    File "..\target\release\RustyRAR.ShellExtension.msix"
+    File "/oname=RustyRAR.png" "..\desktop\src-tauri\icons\128x128.png"
+    SetOutPath "$INSTDIR\scripts"
+    File "register-local-shell.ps1"
+    ${DisableX64FSRedirection}
+    nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\scripts\register-local-shell.ps1"'
+    Pop $0
+    ${If} $0 != 0
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Windows 11 extension registration failed or was cancelled. Continuing with the classic menu." /SD IDOK
+    ${EndIf}
+  !endif
   nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\scripts\install-context-menu.ps1" -ExecutablePath "$INSTDIR\${APP_EXE}"'
+  !ifdef LOCAL_SHELL
+    ${EnableX64FSRedirection}
+  !endif
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 LangString DESC_SecCore ${LANG_ENGLISH} "Installs RustyRAR Desktop and CLI to your user Programs folder and adds RustyRAR to the Start Menu."
@@ -128,8 +151,19 @@ LangString DESC_SecContext ${LANG_ENGLISH} "Adds a 'RustyRAR' submenu to Windows
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
+  !ifdef LOCAL_SHELL
+    IfFileExists "$INSTDIR\RustyRAR.ShellExtension.msix" 0 skipModern
+    ${DisableX64FSRedirection}
+    nsExec::ExecToLog 'powershell.exe -NoProfile -Command "Get-AppxPackage -Name RustyRAR.ShellExtension | Remove-AppxPackage"'
+    ${EnableX64FSRedirection}
+    Delete "$INSTDIR\RustyRAR.ShellExtension.msix"
+    Delete "$INSTDIR\RustyRAR.png"
+    Delete "$INSTDIR\scripts\register-local-shell.ps1"
+    skipModern:
+  !endif
   nsExec::ExecToLog 'taskkill /F /IM "${APP_EXE}"'
   nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\scripts\uninstall-context-menu.ps1"'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
   Delete "$DESKTOP\${APP_NAME}.lnk"
   Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
@@ -138,6 +172,8 @@ Section "Uninstall"
 
   Delete "$INSTDIR\rustyrar-desktop.exe"
   Delete "$INSTDIR\rustyrar.exe"
+  Delete /REBOOTOK "$INSTDIR\rustyrar_shell.dll"
+  Delete /REBOOTOK "$INSTDIR\rustyrar_shell.dll.old"
   Delete "$INSTDIR\libwinpthread-1.dll"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\Uninstall.exe"

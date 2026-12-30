@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+ xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+ xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+ IgnorableNamespaces="uap uap10 rescap desktop4 desktop5 com">
+  <Identity Name="RustyRAR.ShellExtension" Publisher="CN=RustyRAR, OID.2.25.311729368913984317654407730594956997722=1" ProcessorArchitecture="x64" Version="1.0.0.1"/>
+  <Properties>
+    <DisplayName>RustyRAR</DisplayName>
+    <PublisherDisplayName>RustyRAR</PublisherDisplayName>
+    <Logo>RustyRAR.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+  <Resources><Resource Language="en-US"/></Resources>
+  <Applications>
+    <Application Id="RustyRAR" Executable="rustyrar-desktop.exe" EntryPoint="Windows.FullTrustApplication" uap10:TrustLevel="mediumIL">
+      <uap:VisualElements AppListEntry="none" DisplayName="RustyRAR" Description="RustyRAR" BackgroundColor="transparent" Square150x150Logo="RustyRAR.png" Square44x44Logo="RustyRAR.png"/>
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="RustyRAR">
+              <com:Class Id="c805bce2-7a91-4f84-9131-6bb667808f42" Path="rustyrar_shell.dll" ThreadingModel="STA"/>
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type=".zip">
+              <desktop5:Verb Id="RustyRARMenu" Clsid="c805bce2-7a91-4f84-9131-6bb667808f42"/>
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".rar">
+              <desktop5:Verb Id="RustyRARMenu" Clsid="c805bce2-7a91-4f84-9131-6bb667808f42"/>
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".7z">
+              <desktop5:Verb Id="RustyRARMenu" Clsid="c805bce2-7a91-4f84-9131-6bb667808f42"/>
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".tar">
+              <desktop5:Verb Id="RustyRARMenu" Clsid="c805bce2-7a91-4f84-9131-6bb667808f42"/>
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".gz">
+              <desktop5:Verb Id="RustyRARMenu" Clsid="c805bce2-7a91-4f84-9131-6bb667808f42"/>
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".tgz">
+              <desktop5:Verb Id="RustyRARMenu" Clsid="c805bce2-7a91-4f84-9131-6bb667808f42"/>
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".zst">
+              <desktop5:Verb Id="RustyRARMenu" Clsid="c805bce2-7a91-4f84-9131-6bb667808f42"/>
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".001">
+              <desktop5:Verb Id="RustyRARMenu" Clsid="c805bce2-7a91-4f84-9131-6bb667808f42"/>
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".r00">
+              <desktop5:Verb Id="RustyRARMenu" Clsid="c805bce2-7a91-4f84-9131-6bb667808f42"/>
+            </desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+</Package>

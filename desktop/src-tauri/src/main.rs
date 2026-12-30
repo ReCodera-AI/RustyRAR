@@ -55,6 +55,29 @@ fn compute_auto_output_path(input: &str, ext: &str) -> String {
     candidate.to_string_lossy().into_owned()
 }
 
+fn explorer_inputs(args: &[String]) -> Vec<String> {
+    // Explorer passes selected files separated by spaces when they are
+    // not quoted, so merge tokens back into existing paths.
+    let mut inputs: Vec<String> = Vec::new();
+    let mut i = 0usize;
+    while i < args.len() {
+        let mut candidate = args[i].clone();
+        let mut j = i;
+        while !std::path::Path::new(&candidate).exists() && j + 1 < args.len() {
+            j += 1;
+            candidate = format!("{} {}", candidate, args[j]);
+        }
+        if j > i && std::path::Path::new(&candidate).exists() {
+            inputs.push(candidate);
+            i = j + 1;
+        } else {
+            inputs.push(args[i].clone());
+            i += 1;
+        }
+    }
+    inputs
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
 
@@ -89,7 +112,7 @@ fn main() {
                 return;
             }
             "add" => {
-                let inputs: Vec<String> = args[2..].to_vec();
+                let inputs: Vec<String> = explorer_inputs(&args[2..]);
                 if !inputs.is_empty() {
                     rustyrar_desktop::run_with_action(None, Some(StartupAction::AddToArchive { inputs }));
                     return;
@@ -97,7 +120,7 @@ fn main() {
             }
             "create" if args[2] == "--auto-out" && args.len() >= 5 => {
                 let ext = &args[3];
-                let inputs: Vec<String> = args[4..].to_vec();
+                let inputs: Vec<String> = explorer_inputs(&args[4..]);
                 let output_path = compute_auto_output_path(&inputs[0], ext);
                 let format = ext_to_format(ext).to_owned();
                 let action = StartupAction::CreateArchive {
@@ -109,12 +132,13 @@ fn main() {
                 return;
             }
             "create" if args.len() >= 4 => {
+                let inputs = explorer_inputs(&args[3..]);
                 let output_path = args[2].clone();
                 let format = ext_to_format(&output_path).to_owned();
                 let action = StartupAction::CreateArchive {
                     output_path,
                     format,
-                    inputs: args[3..].to_vec(),
+                    inputs,
                 };
                 rustyrar_desktop::run_with_action(None, Some(action));
                 return;
